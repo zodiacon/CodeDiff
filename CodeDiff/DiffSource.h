@@ -15,6 +15,17 @@ enum class FileStatus {
 	Identical,	// the same bytes (hidden unless View > Show Identical Files)
 };
 
+// A review comment's thread (a pull request's): its comments, oldest first, after a line of a side.
+struct ReviewComment {
+	std::wstring Author, Date, Body;	// Body: Markdown
+};
+
+struct ReviewThread {
+	bool Right{ true };		// the side whose line it's on
+	int Line{ 0 };			// 1-based, in that side's text
+	std::vector<ReviewComment> Comments;
+};
+
 // One file of a comparison. The paths are the source's: relative to the folders ('\') or the repository ('/'),
 // full paths for a file pair. The side a file isn't on has no path.
 struct FileEntry {
@@ -23,6 +34,8 @@ struct FileEntry {
 	FileStatus Status{ FileStatus::Modified };
 	int Additions{ -1 }, Deletions{ -1 };	// lines; -1: not known until the file is compared (or the source says)
 	bool Binary{ false };					// a side was found to be binary
+	std::vector<ReviewThread> Threads;		// review comments on its lines
+	int OutdatedThreads{ 0 };				// on lines of an older commit: not shown
 
 	std::wstring const& GetPath() const {
 		return NewPath.empty() ? OldPath : NewPath;
@@ -38,6 +51,7 @@ struct SourceListing {
 	std::vector<FileEntry> Files;
 	std::wstring Title, Description;	// learned while listing (a pull request's number and title); empty: the source's
 	std::wstring Warning;				// told the user once (a pull request with more files than GitHub lists)
+	std::wstring Overview;				// Markdown: a pull request's description and conversation, a commit's message
 };
 
 // A source doesn't change once made (Swapped makes another), so the worker thread's calls (Enumerate, LoadText) can

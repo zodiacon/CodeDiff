@@ -12,6 +12,8 @@
 #include "GitHubSource.h"
 #include "GitHubClient.h"
 #include "GitHubDlgs.h"
+#include "GitSource.h"
+#include "GitCompareDlg.h"
 #include <ClipboardHelper.h>
 
 namespace {
@@ -40,7 +42,7 @@ namespace {
 	// the commands that need a comparison to act on
 	const UINT s_ViewCommands[] = {
 		ID_FILE_RELOAD, ID_FILE_SAVEPATCH, ID_EDIT_COPY, ID_EDIT_COPYDIFF, ID_VIEW_EXPANDALL,
-		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
+		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
 		ID_WINDOW_CLOSE_ALL,
 	};
 
@@ -70,6 +72,8 @@ BOOL CMainFrame::OnIdle() {
 		UIEnable(ID_EDIT_COPYDIFF, changes);
 		UIEnable(ID_VIEW_NEXTFILE, view->CanNextFile(true));
 		UIEnable(ID_VIEW_PREVFILE, view->CanNextFile(false));
+		UIEnable(ID_VIEW_NEXTCOMMENT, view->HasThreads());
+		UIEnable(ID_VIEW_PREVCOMMENT, view->HasThreads());
 	}
 	UpdateStatus();
 	UIUpdateToolBar();
@@ -272,6 +276,14 @@ bool CMainFrame::OpenGitHub(GitHubTarget const& target) {
 	return Compare(std::make_shared<GitHubSource>(target, AppSettings::Get().GitHubApiUrl()));
 }
 
+bool CMainFrame::CompareGit(std::wstring const& folder, std::wstring const& base, std::wstring const& head) {
+	if (!::PathIsDirectoryW(folder.c_str())) {
+		ShowError(m_hWnd, std::format(L"Folder not found:\n{}", folder));
+		return false;
+	}
+	return Compare(std::make_shared<GitSource>(folder, base, head));
+}
+
 bool CMainFrame::CompareFolders(std::wstring const& left, std::wstring const& right) {
 	for (auto& path : { left, right }) {
 		if (!::PathIsDirectoryW(path.c_str())) {
@@ -302,7 +314,11 @@ void CMainFrame::ProcessCommandLine(PCWSTR) {
 	auto args = ::CommandLineToArgvW(::GetCommandLineW(), &count);
 	if (!args)
 		return;
-	if (count >= 3) {
+	if (count >= 3 && ::_wcsicmp(args[1], L"--git") == 0) {
+		// --git <folder> [base [head]]
+		CompareGit(args[2], count > 3 ? args[3] : L"HEAD", count > 4 ? args[4] : L"");
+	}
+	else if (count >= 3) {
 		if (::PathIsDirectoryW(args[1]) && ::PathIsDirectoryW(args[2]))
 			CompareFolders(args[1], args[2]);
 		else
@@ -385,6 +401,18 @@ LRESULT CMainFrame::OnFileOpenGitHub(WORD, WORD, HWND, BOOL&) {
 	settings.LastGitHubUrl(dlg.Url);
 	settings.Save();
 	OpenGitHub(dlg.Target);
+	return 0;
+}
+
+LRESULT CMainFrame::OnFileGitCompare(WORD, WORD, HWND, BOOL&) {
+	auto& settings = AppSettings::Get();
+	CGitCompareDlg dlg;
+	dlg.Folder = settings.LastGitRepo();
+	if (dlg.DoModal(m_hWnd) != IDOK)
+		return 0;
+	settings.LastGitRepo(dlg.Folder);
+	settings.Save();
+	CompareGit(dlg.Folder, dlg.Base, dlg.Head);
 	return 0;
 }
 
@@ -491,6 +519,12 @@ LRESULT CMainFrame::OnViewSwap(WORD, WORD, HWND, BOOL&) {
 		else
 			::MessageBeep(MB_OK);
 	}
+	return 0;
+}
+
+LRESULT CMainFrame::OnViewNextComment(WORD, WORD id, HWND, BOOL&) {
+	if (auto view = GetActiveView(); !view || !view->NextThread(id == ID_VIEW_NEXTCOMMENT))
+		::MessageBeep(MB_OK);
 	return 0;
 }
 

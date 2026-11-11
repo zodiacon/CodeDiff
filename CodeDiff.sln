@@ -13,6 +13,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "DiffView", "wtlhelper\DiffV
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "TreeListView", "wtlhelper\TreeListView\TreeListView.vcxproj", "{4AE29F49-DD58-4307-BAE5-0BC9E4F81BCA}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "MarkdownView", "wtlhelper\MarkdownView\MarkdownView.vcxproj", "{8D13D037-B587-442B-AD17-F42ACF5E7812}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|ARM64 = Debug|ARM64
@@ -49,11 +51,18 @@ Global
 		{4AE29F49-DD58-4307-BAE5-0BC9E4F81BCA}.Release|ARM64.ActiveCfg = Release|x64
 		{4AE29F49-DD58-4307-BAE5-0BC9E4F81BCA}.Release|x64.ActiveCfg = Release|x64
 		{4AE29F49-DD58-4307-BAE5-0BC9E4F81BCA}.Release|x64.Build.0 = Release|x64
+		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Debug|ARM64.ActiveCfg = Debug|x64
+		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Debug|x64.ActiveCfg = Debug|x64
+		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Debug|x64.Build.0 = Debug|x64
+		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Release|ARM64.ActiveCfg = Release|x64
+		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Release|x64.ActiveCfg = Release|x64
+		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{8D13D037-B587-442B-AD17-F42ACF5E7812} = {5C3F0E8A-6B2D-4C1E-9A7F-3D2B1E0C4A51}
 		{4AE29F49-DD58-4307-BAE5-0BC9E4F81BCA} = {5C3F0E8A-6B2D-4C1E-9A7F-3D2B1E0C4A51}
 		{AE53419F-A769-4548-8E15-E311904DF7DF} = {5C3F0E8A-6B2D-4C1E-9A7F-3D2B1E0C4A51}
 		{9D645DEA-7A1E-42D1-AA32-B91D01BB512E} = {5C3F0E8A-6B2D-4C1E-9A7F-3D2B1E0C4A51}

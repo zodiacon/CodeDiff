@@ -58,6 +58,7 @@ BEGIN
         MENUITEM "&Compare Files...\tCtrl+O",   ID_FILE_COMPARE
         MENUITEM "Compare &Folders...\tCtrl+Shift+O", ID_FILE_COMPAREFOLDERS
         MENUITEM "Open from &GitHub...\tCtrl+G", ID_FILE_OPENGITHUB
+        MENUITEM "Compare Git C&hanges...\tCtrl+Shift+G", ID_FILE_GITCOMPARE
         MENUITEM "&Reload\tF5",                 ID_FILE_RELOAD
         MENUITEM SEPARATOR
         MENUITEM "Save &Patch As...\tCtrl+S",   ID_FILE_SAVEPATCH
@@ -91,6 +92,8 @@ BEGIN
         MENUITEM "&Previous Change\tShift+F7",  ID_VIEW_PREVCHANGE
         MENUITEM "Next &File\tF8",              ID_VIEW_NEXTFILE
         MENUITEM "Previous F&ile\tShift+F8",    ID_VIEW_PREVFILE
+        MENUITEM "Next C&omment\tCtrl+F7",      ID_VIEW_NEXTCOMMENT
+        MENUITEM "Previous Co&mment\tCtrl+Shift+F7", ID_VIEW_PREVCOMMENT
         MENUITEM SEPARATOR
         MENUITEM "S&wap Sides",                 ID_VIEW_SWAP
         MENUITEM SEPARATOR
@@ -158,6 +161,7 @@ IDI_UNIFIED             ICON                    "res\\unified.ico"
 IDI_WHITESPACE          ICON                    "res\\whitespace.ico"
 
 IDI_GITHUB              ICON                    "res\\github.ico"
+IDI_COMMENT             ICON                    "res\\comment.ico"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -186,6 +190,24 @@ BEGIN
     LTEXT           "Short forms too: owner/repo#123 (a pull request), owner/repo@sha (a commit).",IDC_STATIC,7,50,346,8
     DEFPUSHBUTTON   "Open",IDOK,249,71,50,14
     PUSHBUTTON      "Cancel",IDCANCEL,303,71,50,14
+END
+
+IDD_GITCOMPARE DIALOGEX 0, 0, 340, 104
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Compare Git Changes"
+FONT 9, "Segoe UI", 400, 0, 0x0
+BEGIN
+    LTEXT           "&Repository:",IDC_STATIC,7,9,60,8
+    EDITTEXT        IDC_REPO,70,7,240,14,ES_AUTOHSCROLL
+    PUSHBUTTON      "...",IDC_BROWSE_REPO,314,7,19,14
+    LTEXT           "&Base:",IDC_STATIC,7,30,60,8
+    EDITTEXT        IDC_BASE,70,28,120,14,ES_AUTOHSCROLL
+    LTEXT           "A commit, branch or tag",IDC_STATIC,196,30,137,8
+    LTEXT           "&Compare to:",IDC_STATIC,7,51,60,8
+    EDITTEXT        IDC_HEAD,70,49,120,14,ES_AUTOHSCROLL
+    LTEXT           "Empty: the working tree",IDC_STATIC,196,51,137,8
+    DEFPUSHBUTTON   "Compare",IDOK,229,83,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,283,83,50,14
 END
 
 IDD_GITHUBSETTINGS DIALOGEX 0, 0, 330, 150
@@ -234,6 +256,7 @@ BEGIN
     "O",            ID_FILE_COMPARE,        VIRTKEY, CONTROL
     "O",            ID_FILE_COMPAREFOLDERS, VIRTKEY, SHIFT, CONTROL
     "G",            ID_FILE_OPENGITHUB,     VIRTKEY, CONTROL
+    "G",            ID_FILE_GITCOMPARE,     VIRTKEY, SHIFT, CONTROL
     "S",            ID_FILE_SAVEPATCH,      VIRTKEY, CONTROL
     VK_F5,          ID_FILE_RELOAD,         VIRTKEY 
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
@@ -244,6 +267,8 @@ BEGIN
     VK_F7,          ID_VIEW_PREVCHANGE,     VIRTKEY, SHIFT
     VK_F8,          ID_VIEW_NEXTFILE,       VIRTKEY 
     VK_F8,          ID_VIEW_PREVFILE,       VIRTKEY, SHIFT
+    VK_F7,          ID_VIEW_NEXTCOMMENT,    VIRTKEY, CONTROL
+    VK_F7,          ID_VIEW_PREVCOMMENT,    VIRTKEY, SHIFT, CONTROL
     "W",            ID_WINDOW_CLOSE,        VIRTKEY, CONTROL
     VK_F4,          ID_WINDOW_CLOSE,        VIRTKEY, CONTROL
 END
@@ -356,7 +381,10 @@ BEGIN
     ID_VIEW_SHOWIDENTICAL   "List the files that are the same on both sides too\nShow Identical Files"
     ID_FILE_OPENGITHUB      "Open a GitHub pull request, commit or comparison\nOpen from GitHub (Ctrl+G)"
     ID_OPTIONS_GITHUB       "The GitHub API's URL and token\nGitHub Settings"
+    ID_FILE_GITCOMPARE      "Compare a git repository's working tree or commits\nCompare Git Changes (Ctrl+Shift+G)"
     ID_VIEW_SYNTAX          "Color keywords, strings and comments by the file's language\nSyntax Highlighting"
+    ID_VIEW_NEXTCOMMENT     "Go to the next review comment of the file\nNext Comment (Ctrl+F7)"
+    ID_VIEW_PREVCOMMENT     "Go to the previous review comment of the file\nPrevious Comment (Ctrl+Shift+F7)"
 END
 
 STRINGTABLE

@@ -10,6 +10,8 @@ FileEntry FileEntry::Swapped() const {
 		file.Status = FileStatus::Deleted;
 	else if (Status == FileStatus::Deleted)
 		file.Status = FileStatus::Added;
+	for (auto& thread : file.Threads)
+		thread.Right = !thread.Right;
 	return file;
 }
 

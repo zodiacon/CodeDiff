@@ -87,6 +87,25 @@ namespace {
 		return file;
 	}
 
+	// 2026-01-15T10:22:33Z: 2026-01-15 10:22 (UTC, as GitHub gives it)
+	std::wstring FormatDate(std::wstring const& iso) {
+		if (iso.size() < 16)
+			return iso;
+		return iso.substr(0, 10) + L" " + iso.substr(11, 5);
+	}
+
+	std::wstring Login(json const& item) {
+		auto login = Member(item, { "user", "login" });
+		return login.empty() ? L"ghost" : login;
+	}
+
+	// a comment's body as a block of the overview (or a thread): who and when, then the text
+	std::wstring CommentBlock(std::wstring const& author, std::wstring const& action, std::wstring const& date, std::wstring const& body) {
+		auto block = std::format(L"**{}** {} on {}\n\n", author, action, date);
+		block += body.empty() ? L"_No text._" : body;
+		return block + L"\n\n";
+	}
+
 	std::wstring EncodeRef(std::wstring const& ref) {
 		// branch names keep their '/', cross-fork refs their ':'
 		return Strings::UrlEncode(ref, "/:");
@@ -181,9 +200,32 @@ bool GitHubSource::ListPullRequest(SourceListing& listing, std::atomic<int>& pro
 	for (auto& item : items)
 		listing.Files.push_back(ToFile(item, oldRef, newRef));
 
+	// the review comments, on the files' lines; a failure to read them isn't one to list the files
+	std::wstring commentsError;
+	std::vector<json> comments;
+	if (!m_Client->GetPaged(std::format(L"/repos/{}/pulls/{}/comments", repo, m_Target.Number), nullptr, MaxFiles, comments, nullptr, stop, commentsError)) {
+		if (stop.stop_requested())
+			return false;
+		comments.clear();
+	}
+	AttachReviewComments(listing.Files, comments);
+
+	std::vector<json> conversation, reviews;
+	std::wstring conversationError;
+	if (!m_Client->GetPaged(std::format(L"/repos/{}/issues/{}/comments", repo, m_Target.Number), nullptr, 1000, conversation, nullptr, stop, conversationError)
+		|| !m_Client->GetPaged(std::format(L"/repos/{}/pulls/{}/reviews", repo, m_Target.Number), nullptr, 1000, reviews, nullptr, stop, conversationError)) {
+		if (stop.stop_requested())
+			return false;
+	}
+
 	auto title = Text(pr.value("title", json()));
+	listing.Overview = MakePullRequestOverview(pr, conversation, reviews, comments.size());
+	if (!commentsError.empty())
+		listing.Overview += L"\n\n> [!WARNING]\n> The review comments couldn't be read: " + commentsError + L"\n";
+	if (!conversationError.empty())
+		listing.Overview += L"\n\n> [!WARNING]\n> The conversation couldn't be read: " + conversationError + L"\n";
 	listing.Title = std::format(L"{}#{}", m_Target.Repo, m_Target.Number);
-	listing.Description = std::format(L"{}#{}: {}  ({} ← {})", repo, m_Target.Number, title,
+	listing.Description = std::format(L"{}#{}: {}  ({} \u2190 {})", repo, m_Target.Number, title,
 		Member(pr, { "base", "ref" }), Member(pr, { "head", "label" }));
 	if (auto changed = pr.value("changed_files", 0); changed > (int)listing.Files.size())
 		listing.Warning = std::format(L"The pull request changes {} files; GitHub lists only the first {}.", changed, listing.Files.size());
@@ -214,6 +256,24 @@ bool GitHubSource::ListCommit(SourceListing& listing, std::atomic<int>& progress
 	}
 
 	listing.Title = std::format(L"{}@{}", m_Target.Repo, ShortSha(sha));
+	{
+		auto message = Member(commit, { "commit", "message" });
+		auto subject = FirstLine(message);
+		auto rest = message.size() > subject.size() ? message.substr(subject.size()) : std::wstring();
+		auto& overview = listing.Overview;
+		overview = L"# " + subject + L"\n\n";
+		overview += std::format(L"**{}** committed on {} \u00B7 `{}`", Member(commit, { "commit", "author", "name" }),
+			FormatDate(Member(commit, { "commit", "author", "date" })), sha);
+		if (!parent.empty())
+			overview += std::format(L" \u00B7 parent `{}`", ShortSha(parent));
+		overview += L"\n\n";
+		// the message's body is plain text: kept as written
+		if (auto body = rest.find_first_not_of(L"\r\n"); body != std::wstring::npos)
+			overview += L"```text\n" + rest.substr(body) + L"\n```\n";
+		if (auto& stats = commit["stats"]; stats.is_object())
+			overview += std::format(L"\n{} file{} changed: **+{}** **-{}**\n", listing.Files.size(), listing.Files.size() == 1 ? L"" : L"s",
+				stats.value("additions", 0), stats.value("deletions", 0));
+	}
 	listing.Description = std::format(L"{}@{}: {}  ({})", repo, ShortSha(sha), FirstLine(Member(commit, { "commit", "message" })),
 		Member(commit, { "commit", "author", "name" }));
 	return true;
@@ -250,11 +310,117 @@ bool GitHubSource::ListCompare(SourceListing& listing, std::atomic<int>& progres
 			listing.Files.push_back(ToFile(item, oldRef, newRef));
 	progress = (int)listing.Files.size();
 
-	listing.Description = std::format(L"{}: {}{}{} ({} → {}), {} commit{}", repo, m_Target.Base, dots, m_Target.Head,
+	{
+		auto& overview = listing.Overview;
+		overview = std::format(L"# {}{}{}\n\n{} commit{} \u00B7 `{}` \u2192 `{}` \u00B7 {} file{}\n\n", m_Target.Base, dots, m_Target.Head,
+			total, total == 1 ? L"" : L"s", ShortSha(oldSha), ShortSha(headSha), listing.Files.size(), listing.Files.size() == 1 ? L"" : L"s");
+		if (commits.is_array()) {
+			for (auto& c : commits) {
+				overview += std::format(L"- `{}` {} \u2014 {}\n", ShortSha(Text(c.value("sha", json()))),
+					FirstLine(Member(c, { "commit", "message" })), Member(c, { "commit", "author", "name" }));
+			}
+			if ((int)commits.size() < total)
+				overview += std::format(L"- _and {} more_\n", total - (int)commits.size());
+		}
+	}
+	listing.Description = std::format(L"{}: {}{}{} ({} \u2192 {}), {} commit{}", repo, m_Target.Base, dots, m_Target.Head,
 		ShortSha(oldSha), ShortSha(headSha), total, total == 1 ? L"" : L"s");
 	if (listing.Files.size() >= MaxCompareFiles)
 		listing.Warning = std::format(L"GitHub lists only the first {} files of a comparison.", MaxCompareFiles);
 	return true;
+}
+
+void GitHubSource::AttachReviewComments(std::vector<FileEntry>& files, std::vector<json> const& comments) {
+	// threads by their first comment's id (a reply's in_reply_to_id is the first's), in the order GitHub gave them
+	struct Thread {
+		std::wstring Path;
+		bool Right{ true };
+		int Line{ 0 };		// 0: outdated (on an older commit's lines)
+		std::vector<ReviewComment> Comments;
+	};
+	std::vector<Thread> threads;
+	std::map<int64_t, size_t> byId;
+	for (auto& c : comments) {
+		auto id = c.value("id", (int64_t)0);
+		auto reply = c.contains("in_reply_to_id") && c["in_reply_to_id"].is_number() ? c["in_reply_to_id"].get<int64_t>() : 0;
+		ReviewComment comment{ Login(c), FormatDate(Text(c.value("created_at", json()))), Text(c.value("body", json())) };
+		if (reply) {
+			if (auto it = byId.find(reply); it != byId.end()) {
+				threads[it->second].Comments.push_back(std::move(comment));
+				byId[id] = it->second;
+				continue;
+			}
+		}
+		Thread thread;
+		thread.Path = Text(c.value("path", json()));
+		thread.Right = c.value("side", std::string("RIGHT")) != "LEFT";
+		thread.Line = c.contains("line") && c["line"].is_number() ? c["line"].get<int>() : 0;
+		thread.Comments.push_back(std::move(comment));
+		byId[id] = threads.size();
+		threads.push_back(std::move(thread));
+	}
+	for (auto& thread : threads) {
+		auto file = std::find_if(files.begin(), files.end(), [&](auto& f) {
+			return f.GetPath() == thread.Path || (!f.OldPath.empty() && f.OldPath == thread.Path);
+			});
+		if (file == files.end())
+			continue;
+		if (thread.Line <= 0 || !file->HasSide(thread.Right)) {
+			file->OutdatedThreads++;
+			continue;
+		}
+		file->Threads.push_back({ thread.Right, thread.Line, std::move(thread.Comments) });
+	}
+}
+
+std::wstring GitHubSource::MakePullRequestOverview(json const& pr, std::vector<json> const& conversation, std::vector<json> const& reviews,
+	size_t reviewComments) const {
+	std::wstring overview = std::format(L"# {} #{}\n\n", Text(pr.value("title", json())), m_Target.Number);
+
+	auto state = Text(pr.value("state", json()));
+	if (pr.value("merged", false) || !Text(pr.value("merged_at", json())).empty())
+		state = L"Merged";
+	else if (pr.value("draft", false))
+		state = L"Draft";
+	else if (!state.empty())
+		state[0] = towupper(state[0]);
+	auto commits = pr.value("commits", 0);
+	overview += std::format(L"**{}** \u00B7 **{}** wants to merge {} commit{} into `{}` from `{}` \u00B7 opened on {}\n\n", state, Login(pr),
+		commits, commits == 1 ? L"" : L"s", Member(pr, { "base", "ref" }), Member(pr, { "head", "label" }),
+		FormatDate(Text(pr.value("created_at", json()))));
+	overview += std::format(L"{} file{} changed: **+{}** **-{}** \u00B7 {} review comment{}\n\n", pr.value("changed_files", 0),
+		pr.value("changed_files", 0) == 1 ? L"" : L"s", pr.value("additions", 0), pr.value("deletions", 0), reviewComments,
+		reviewComments == 1 ? L"" : L"s");
+
+	auto body = Text(pr.value("body", json()));
+	overview += (body.empty() ? L"_No description._" : body) + L"\n\n";
+
+	// the conversation: its comments and the reviews with text, by date
+	struct Entry {
+		std::wstring Date, Block;
+	};
+	std::vector<Entry> entries;
+	for (auto& c : conversation) {
+		auto date = Text(c.value("created_at", json()));
+		entries.push_back({ date, CommentBlock(Login(c), L"commented", FormatDate(date), Text(c.value("body", json()))) });
+	}
+	for (auto& r : reviews) {
+		auto text = Text(r.value("body", json()));
+		auto verdict = r.value("state", std::string());
+		if (text.empty() && verdict == "COMMENTED")
+			continue;	// a review that's only line comments: they're with the lines
+		auto action = verdict == "APPROVED" ? L"approved" : verdict == "CHANGES_REQUESTED" ? L"requested changes" : verdict == "DISMISSED" ? L"reviewed (dismissed)" : L"reviewed";
+		auto date = Text(r.value("submitted_at", json()));
+		entries.push_back({ date, text.empty() ? std::format(L"**{}** {} on {}\n\n", Login(r), action, FormatDate(date))
+			: CommentBlock(Login(r), action, FormatDate(date), text) });
+	}
+	std::stable_sort(entries.begin(), entries.end(), [](auto& a, auto& b) { return a.Date < b.Date; });
+	if (!entries.empty()) {
+		overview += L"---\n\n## Conversation\n\n";
+		for (auto& entry : entries)
+			overview += entry.Block + L"---\n\n";
+	}
+	return overview;
 }
 
 bool GitHubSource::LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const {

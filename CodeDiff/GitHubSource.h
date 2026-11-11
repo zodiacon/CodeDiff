@@ -2,6 +2,7 @@
 
 #include "DiffSource.h"
 #include "GitHubUrl.h"
+#include <nlohmann/json.hpp>
 
 class GitHubClient;
 
@@ -35,6 +36,10 @@ private:
 	bool ListPullRequest(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
 	bool ListCommit(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
 	bool ListCompare(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
+	// the review comments (GET /pulls/{n}/comments) as threads on the files' lines
+	static void AttachReviewComments(std::vector<FileEntry>& files, std::vector<nlohmann::json> const& comments);
+	std::wstring MakePullRequestOverview(nlohmann::json const& pr, std::vector<nlohmann::json> const& conversation,
+		std::vector<nlohmann::json> const& reviews, size_t reviewComments) const;
 
 	GitHubTarget m_Target;
 	std::shared_ptr<GitHubClient> m_Client;

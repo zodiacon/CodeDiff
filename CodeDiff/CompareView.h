@@ -5,6 +5,8 @@
 #include "SyntaxHighlighter.h"
 #include <TreeListView.h>
 #include <CustomSplitterWindow.h>
+#include <MarkdownView.h>
+#include <map>
 
 // A tab: one comparison (an IDiffSource). The files that differ in a tree on the left, by folder (hidden for a single
 // file), the selected one's diff on the right. Listing the files and reading a file's sides run on the tab's worker
@@ -24,6 +26,9 @@ public:
 	void ApplySettings();
 	bool NextFile(bool forward);	// in the tree's order; false if there's none that way
 	bool CanNextFile(bool forward) const;
+	// the file shown's review threads, by line: scrolls to the next one
+	bool NextThread(bool forward);
+	bool HasThreads() const;
 
 	CDiffViewCtrl& Diff() {
 		return m_Diff;
@@ -51,6 +56,9 @@ public:
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
 		NOTIFY_CODE_HANDLER(DFVN_GETLINESTYLE, OnGetLineStyle)
+		NOTIFY_CODE_HANDLER(DFVN_ANNOTATIONSHOW, OnAnnotationShow)
+		NOTIFY_CODE_HANDLER(DFVN_ANNOTATIONHIDE, OnAnnotationHide)
+		NOTIFY_CODE_HANDLER(MDVN_LINKCLICK, OnLinkClick)
 		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
 		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnTreeGetDispInfo)
 		NOTIFY_CODE_HANDLER(TLVN_SELCHANGED, OnTreeSelChanged)
@@ -62,7 +70,9 @@ private:
 	static constexpr UINT WM_ENUMDONE = WM_APP + 1;	// lParam: EnumResult*, the view's to delete
 	static constexpr UINT WM_LOADDONE = WM_APP + 2;	// lParam: LoadResult*
 
-	enum class Column { Name, Status, Changes, _Count };
+	enum class Column { Name, Status, Changes, Comments, _Count };
+	// the tree item of the overview (a folder's LPARAM is -1 - index, a file's its index)
+	static constexpr LPARAM OverviewData = INTPTR_MIN;
 
 	struct EnumResult {
 		int Request;
@@ -95,6 +105,9 @@ private:
 	LRESULT OnDiffContextMenu(int, LPNMHDR, BOOL&);
 	LRESULT OnDiffDone(int, LPNMHDR, BOOL&);
 	LRESULT OnGetLineStyle(int, LPNMHDR, BOOL&);
+	LRESULT OnAnnotationShow(int, LPNMHDR, BOOL&);
+	LRESULT OnAnnotationHide(int, LPNMHDR, BOOL&);
+	LRESULT OnLinkClick(int, LPNMHDR, BOOL&);
 	LRESULT OnCustomDraw(int, LPNMHDR, BOOL&);
 	LRESULT OnTreeGetDispInfo(int, LPNMHDR, BOOL&);
 	LRESULT OnTreeSelChanged(int, LPNMHDR, BOOL&);
@@ -124,6 +137,13 @@ private:
 	// for the texts the diff shows (after a compare on its worker thread, when it's done)
 	void InstallHighlighter(std::unique_ptr<SyntaxHighlighter> highlighter, std::vector<uint32_t> (&states)[2]);
 	void UpdatePalette();
+	// the review threads of the file shown, as annotations under their lines (and icons in the gutter)
+	void AddThreads();
+	static std::wstring ThreadMarkdown(ReviewThread const& thread);
+	static int EstimateThreadHeight(ReviewThread const& thread, int widthDips);
+	// the right pane: the overview (a pull request's description and conversation) or the diff
+	void ShowOverview();
+	void ShowDiffPane();
 	// LPARAM of a tree item: a file's index into m_Files, or a folder's (into m_Folders) as -1 - index
 	int CompareItems(LPARAM a, LPARAM b) const;
 	static int CALLBACK CompareTreeItems(HTLITEM a, HTLITEM b, LPARAM view);
@@ -152,6 +172,16 @@ private:
 	bool m_HighlightPending{ false };
 	bool m_SyntaxEnabled{ true };		// as the highlighter was made
 	std::vector<DFVSTYLESPAN> m_Spans;	// DFVN_GETLINESTYLE's answer
+
+	CMarkdownViewCtrl m_Overview;		// in the right pane when the overview item is selected
+	std::wstring m_OverviewText;		// Markdown, from the listing; empty: no overview item
+	bool m_ShowingOverview{ false };
+	HTLITEM m_OverviewItem{ nullptr };
+	int m_Thread{ -1 };					// the thread NextThread went to last
+	bool m_ThreadsPending{ false };		// added when the diff's compare on its worker thread is done
+	// the comment threads' windows (children of the diff), by annotation id: shown only while near the view
+	std::map<UINT, std::unique_ptr<CMarkdownViewCtrl>> m_ThreadViews;
+	HICON m_CommentIcon{ nullptr };
 
 	std::unique_ptr<BackgroundWorker> m_Worker;
 	int m_Request{ 0 };					// the latest request: older results are dropped

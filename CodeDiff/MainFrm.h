@@ -32,6 +32,7 @@ public:
 	bool CompareFiles(std::wstring const& left, std::wstring const& right);
 	bool CompareFolders(std::wstring const& left, std::wstring const& right);
 	bool OpenGitHub(GitHubTarget const& target);
+	bool CompareGit(std::wstring const& folder, std::wstring const& base, std::wstring const& head);
 	// the command line: two files or folders, or one (the other is asked for)
 	void ProcessCommandLine(PCWSTR cmdLine);
 
@@ -45,6 +46,7 @@ public:
 		COMMAND_ID_HANDLER(ID_FILE_COMPARE, OnFileCompare)
 		COMMAND_ID_HANDLER(ID_FILE_COMPAREFOLDERS, OnFileCompareFolders)
 		COMMAND_ID_HANDLER(ID_FILE_OPENGITHUB, OnFileOpenGitHub)
+		COMMAND_ID_HANDLER(ID_FILE_GITCOMPARE, OnFileGitCompare)
 		COMMAND_ID_HANDLER(ID_OPTIONS_GITHUB, OnOptionsGitHub)
 		COMMAND_ID_HANDLER(ID_FILE_RELOAD, OnFileReload)
 		COMMAND_ID_HANDLER(ID_FILE_SAVEPATCH, OnFileSavePatch)
@@ -64,6 +66,8 @@ public:
 		COMMAND_ID_HANDLER(ID_VIEW_PREVCHANGE, OnViewNextChange)
 		COMMAND_ID_HANDLER(ID_VIEW_NEXTFILE, OnViewNextFile)
 		COMMAND_ID_HANDLER(ID_VIEW_PREVFILE, OnViewNextFile)
+		COMMAND_ID_HANDLER(ID_VIEW_NEXTCOMMENT, OnViewNextComment)
+		COMMAND_ID_HANDLER(ID_VIEW_PREVCOMMENT, OnViewNextComment)
 		COMMAND_ID_HANDLER(ID_VIEW_SWAP, OnViewSwap)
 		COMMAND_ID_HANDLER(ID_VIEW_TOOLBAR, OnViewToolBar)
 		COMMAND_ID_HANDLER(ID_VIEW_STATUS_BAR, OnViewStatusBar)
@@ -85,6 +89,7 @@ private:
 	LRESULT OnFileCompare(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileCompareFolders(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileOpenGitHub(WORD, WORD, HWND, BOOL&);
+	LRESULT OnFileGitCompare(WORD, WORD, HWND, BOOL&);
 	LRESULT OnOptionsGitHub(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileReload(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileSavePatch(WORD, WORD, HWND, BOOL&);
@@ -96,6 +101,7 @@ private:
 	LRESULT OnViewExpandAll(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewNextChange(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewNextFile(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewNextComment(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewSwap(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewToolBar(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewStatusBar(WORD, WORD, HWND, BOOL&);

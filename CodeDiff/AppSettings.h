@@ -24,6 +24,7 @@ struct AppSettings : Settings {
 		// GitHub: the REST API's root, for GitHub Enterprise Server: https://<host>/api/v3
 		SETTING_STRING(GitHubApiUrl, L"https://api.github.com");
 		SETTING_STRING(LastGitHubUrl, L"");	// Open from GitHub starts with it
+		SETTING_STRING(LastGitRepo, L"");	// Compare Git Changes starts with it
 	END_SETTINGS
 
 	DEF_SETTING(DarkMode, bool)
@@ -41,6 +42,7 @@ struct AppSettings : Settings {
 	DEF_SETTING_STRING(FolderIgnore)
 	DEF_SETTING_STRING(GitHubApiUrl)
 	DEF_SETTING_STRING(LastGitHubUrl)
+	DEF_SETTING_STRING(LastGitRepo)
 
 	static constexpr PCWSTR RegistryPath = L"Software\\ScorpioSoftware\\CodeDiff";
 	static constexpr PCWSTR MainWindowPlacement = L"MainWindowPlacement";
