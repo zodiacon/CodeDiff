@@ -8,6 +8,7 @@
 #include <NativeCustomTabView.h>
 
 class CCompareView;
+class IDiffSource;
 
 // a tab for each comparison, with close buttons; a page's data is its CCompareView
 class CMainTabView : public CNativeCustomTabViewImpl<CMainTabView> {
@@ -26,9 +27,10 @@ public:
 	BOOL PreTranslateMessage(MSG* pMsg) override;
 	BOOL OnIdle() override;
 
-	// a new tab comparing the files; false (after telling the user why) if they can't be read
+	// a new tab comparing the files or folders; false (after telling the user why) if they aren't there
 	bool CompareFiles(std::wstring const& left, std::wstring const& right);
-	// the command line: two files, or none
+	bool CompareFolders(std::wstring const& left, std::wstring const& right);
+	// the command line: two files or folders, or one (the other is asked for)
 	void ProcessCommandLine(PCWSTR cmdLine);
 
 	BEGIN_MSG_MAP(CMainFrame)
@@ -39,6 +41,7 @@ public:
 		NOTIFY_CODE_HANDLER(TBVN_PAGEACTIVATED, OnPageActivated)
 		COMMAND_ID_HANDLER(ID_APP_EXIT, OnFileExit)
 		COMMAND_ID_HANDLER(ID_FILE_COMPARE, OnFileCompare)
+		COMMAND_ID_HANDLER(ID_FILE_COMPAREFOLDERS, OnFileCompareFolders)
 		COMMAND_ID_HANDLER(ID_FILE_RELOAD, OnFileReload)
 		COMMAND_ID_HANDLER(ID_FILE_SAVEPATCH, OnFileSavePatch)
 		COMMAND_ID_HANDLER(ID_EDIT_COPY, OnEditCopy)
@@ -49,10 +52,13 @@ public:
 		COMMAND_ID_HANDLER(ID_VIEW_IGNOREWHITESPACE, OnViewOption)
 		COMMAND_ID_HANDLER(ID_VIEW_IGNORECASE, OnViewOption)
 		COMMAND_ID_HANDLER(ID_VIEW_LINENUMBERS, OnViewOption)
+		COMMAND_ID_HANDLER(ID_VIEW_SHOWIDENTICAL, OnViewOption)
 		COMMAND_RANGE_HANDLER(ID_CONTEXT_3, ID_CONTEXT_ALL, OnViewContext)
 		COMMAND_ID_HANDLER(ID_VIEW_EXPANDALL, OnViewExpandAll)
 		COMMAND_ID_HANDLER(ID_VIEW_NEXTCHANGE, OnViewNextChange)
 		COMMAND_ID_HANDLER(ID_VIEW_PREVCHANGE, OnViewNextChange)
+		COMMAND_ID_HANDLER(ID_VIEW_NEXTFILE, OnViewNextFile)
+		COMMAND_ID_HANDLER(ID_VIEW_PREVFILE, OnViewNextFile)
 		COMMAND_ID_HANDLER(ID_VIEW_SWAP, OnViewSwap)
 		COMMAND_ID_HANDLER(ID_VIEW_TOOLBAR, OnViewToolBar)
 		COMMAND_ID_HANDLER(ID_VIEW_STATUS_BAR, OnViewStatusBar)
@@ -72,6 +78,7 @@ private:
 	LRESULT OnPageActivated(int, LPNMHDR, BOOL&);
 	LRESULT OnFileExit(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileCompare(WORD, WORD, HWND, BOOL&);
+	LRESULT OnFileCompareFolders(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileReload(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileSavePatch(WORD, WORD, HWND, BOOL&);
 	LRESULT OnEditCopy(WORD, WORD, HWND, BOOL&);
@@ -81,6 +88,7 @@ private:
 	LRESULT OnViewContext(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewExpandAll(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewNextChange(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewNextFile(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewSwap(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewToolBar(WORD, WORD, HWND, BOOL&);
 	LRESULT OnViewStatusBar(WORD, WORD, HWND, BOOL&);
@@ -98,13 +106,15 @@ private:
 	void ApplySettingsToViews();
 	void UpdateViewChecks();
 	void UpdateStatus();
-	void ShowCompareDialog(std::wstring const& left = L"", std::wstring const& right = L"");
+	void ShowCompareDialog(bool folders, std::wstring const& left = L"", std::wstring const& right = L"");
+	bool Compare(std::shared_ptr<IDiffSource> source);
 	CCompareView* GetActiveView() const;
 
 	CMainTabView m_Tabs;
 	CToolBarCtrl m_ToolBar;
 	CMultiPaneStatusBarCtrl m_StatusBar;
 	// what the status bar and the title show, to set them only when they change
-	std::wstring m_StatusTexts[4];
+	std::wstring m_StatusTexts[5];
 	std::wstring m_Title;
+	std::wstring m_LastFolders[2];	// the dialog starts with them
 };

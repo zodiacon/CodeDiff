@@ -15,6 +15,11 @@ struct AppSettings : Settings {
 		SETTING(ContextLines, 3, SettingType::Int32);		// DFV_ALLCONTEXT (-1): every unchanged line
 		SETTING(LineNumbers, 1, SettingType::Bool);
 		SETTING(TabSize, 4, SettingType::Int32);
+		// the file list (comparing folders, and later pull requests)
+		SETTING(ShowIdentical, 0, SettingType::Bool);
+		SETTING(FileListWidth, 25, SettingType::Int32);		// percent of the view
+		// comparing folders: the folders and files left out, by name
+		SETTING_STRING(FolderIgnore, L".git;.svn;.hg;.vs;node_modules;bin;obj");
 		// GitHub: the REST API's root, for GitHub Enterprise Server: https://<host>/api/v3
 		SETTING_STRING(GitHubApiUrl, L"https://api.github.com");
 	END_SETTINGS
@@ -28,6 +33,9 @@ struct AppSettings : Settings {
 	DEF_SETTING(ContextLines, int)
 	DEF_SETTING(LineNumbers, bool)
 	DEF_SETTING(TabSize, int)
+	DEF_SETTING(ShowIdentical, bool)
+	DEF_SETTING(FileListWidth, int)
+	DEF_SETTING_STRING(FolderIgnore)
 	DEF_SETTING_STRING(GitHubApiUrl)
 
 	static constexpr PCWSTR RegistryPath = L"Software\\ScorpioSoftware\\CodeDiff";

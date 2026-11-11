@@ -36,6 +36,8 @@ extern CAppModule _Module;
 #include <format>
 #include <span>
 
+#include <wil/resource.h>
+
 #include <DiffView.h>
 #include <WTLHelper.h>
 #include <DpiHelper.h>

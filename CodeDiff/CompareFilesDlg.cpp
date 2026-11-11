@@ -3,10 +3,13 @@
 
 LRESULT CCompareFilesDlg::OnInitDialog(UINT, WPARAM, LPARAM, BOOL&) {
 	CenterWindow(GetParent());
+	if (Folders)
+		SetWindowText(L"Compare Folders");
 	SetDlgItemText(IDC_LEFT, Left.c_str());
 	SetDlgItemText(IDC_RIGHT, Right.c_str());
-	::SHAutoComplete(GetDlgItem(IDC_LEFT), SHACF_FILESYSTEM);
-	::SHAutoComplete(GetDlgItem(IDC_RIGHT), SHACF_FILESYSTEM);
+	auto autoComplete = Folders ? SHACF_FILESYS_DIRS : SHACF_FILESYSTEM;
+	::SHAutoComplete(GetDlgItem(IDC_LEFT), autoComplete);
+	::SHAutoComplete(GetDlgItem(IDC_RIGHT), autoComplete);
 	UpdateOK();
 	// the first box without a path
 	GotoDlgCtrl(GetDlgItem(Left.empty() || !Right.empty() ? IDC_LEFT : IDC_RIGHT));
@@ -36,8 +39,9 @@ LRESULT CCompareFilesDlg::OnOK(WORD, WORD, HWND, BOOL&) {
 	Right = GetPath(IDC_RIGHT);
 	for (auto id : { IDC_LEFT, IDC_RIGHT }) {
 		auto path = GetPath(id);
-		if (!::PathFileExistsW(path.c_str()) || ::PathIsDirectoryW(path.c_str())) {
-			AtlMessageBox(m_hWnd, std::format(L"File not found:\n{}", path).c_str(), IDS_TITLE, MB_ICONWARNING);
+		bool folder = ::PathIsDirectoryW(path.c_str()) != FALSE;
+		if (!::PathFileExistsW(path.c_str()) || folder != Folders) {
+			AtlMessageBox(m_hWnd, std::format(L"{} not found:\n{}", Folders ? L"Folder" : L"File", path).c_str(), IDS_TITLE, MB_ICONWARNING);
 			GotoDlgCtrl(GetDlgItem(id));
 			return 0;
 		}
@@ -54,8 +58,8 @@ LRESULT CCompareFilesDlg::OnCancel(WORD, WORD, HWND, BOOL&) {
 LRESULT CCompareFilesDlg::OnBrowse(WORD, WORD id, HWND, BOOL&) {
 	UINT edit = id == IDC_BROWSE_LEFT ? IDC_LEFT : IDC_RIGHT;
 	SuspendResumeHook sr;
-	CShellFileOpenDialog dlg(nullptr, FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
-	// start where the other file is
+	CShellFileOpenDialog dlg(nullptr, FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | (Folders ? FOS_PICKFOLDERS : 0));
+	// start where the other one is
 	auto current = GetPath(edit);
 	if (current.empty())
 		current = GetPath(edit == IDC_LEFT ? IDC_RIGHT : IDC_LEFT);

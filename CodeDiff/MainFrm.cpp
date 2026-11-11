@@ -8,6 +8,7 @@
 #include "AppSettings.h"
 #include "CompareView.h"
 #include "CompareFilesDlg.h"
+#include "LocalSources.h"
 #include <ClipboardHelper.h>
 
 namespace {
@@ -26,12 +27,17 @@ namespace {
 	};
 	const int ToolBarIconSize = 24;	// at 96 DPI
 
-	int s_Panes[] = { ID_DEFAULT_PANE, ID_PANE_CHANGE, ID_PANE_LINES, ID_PANE_ENCODING };
+	int s_Panes[] = { ID_DEFAULT_PANE, ID_PANE_FILE, ID_PANE_CHANGE, ID_PANE_LINES, ID_PANE_ENCODING };
+	// the view's text for each pane
+	const int s_PaneTexts[] = { CCompareView::StatusDescription, CCompareView::StatusFile, CCompareView::StatusChange,
+		CCompareView::StatusLines, CCompareView::StatusEncoding };
+	static_assert(_countof(s_Panes) == _countof(s_PaneTexts));
 
 	// the commands that need a comparison to act on
 	const UINT s_ViewCommands[] = {
 		ID_FILE_RELOAD, ID_FILE_SAVEPATCH, ID_EDIT_COPY, ID_EDIT_COPYDIFF, ID_VIEW_EXPANDALL,
-		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_SWAP, ID_WINDOW_CLOSE, ID_WINDOW_CLOSE_ALL,
+		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
+		ID_WINDOW_CLOSE_ALL,
 	};
 
 	void ShowError(HWND hWnd, std::wstring const& text) {
@@ -53,10 +59,13 @@ BOOL CMainFrame::OnIdle() {
 	if (view) {
 		auto& diff = view->Diff();
 		UIEnable(ID_EDIT_COPY, true);	// nothing selected: the caret's line
-		UIEnable(ID_VIEW_NEXTCHANGE, diff.GetChangeCount() > 0);
-		UIEnable(ID_VIEW_PREVCHANGE, diff.GetChangeCount() > 0);
-		UIEnable(ID_FILE_SAVEPATCH, diff.GetChangeCount() > 0);
-		UIEnable(ID_EDIT_COPYDIFF, diff.GetChangeCount() > 0);
+		bool changes = view->HasFile() && diff.GetChangeCount() > 0;
+		UIEnable(ID_VIEW_NEXTCHANGE, changes);
+		UIEnable(ID_VIEW_PREVCHANGE, changes);
+		UIEnable(ID_FILE_SAVEPATCH, changes);
+		UIEnable(ID_EDIT_COPYDIFF, changes);
+		UIEnable(ID_VIEW_NEXTFILE, view->CanNextFile(true));
+		UIEnable(ID_VIEW_PREVFILE, view->CanNextFile(false));
 	}
 	UpdateStatus();
 	UIUpdateToolBar();
@@ -191,6 +200,7 @@ void CMainFrame::UpdateViewChecks() {
 	UISetCheck(ID_VIEW_IGNOREWHITESPACE, settings.IgnoreWhitespace());
 	UISetCheck(ID_VIEW_IGNORECASE, settings.IgnoreCase());
 	UISetCheck(ID_VIEW_LINENUMBERS, settings.LineNumbers());
+	UISetCheck(ID_VIEW_SHOWIDENTICAL, settings.ShowIdentical());
 	auto context = settings.ContextLines();
 	UISetCheck(ID_CONTEXT_3, context == 3);
 	UISetCheck(ID_CONTEXT_10, context == 10);
@@ -198,33 +208,19 @@ void CMainFrame::UpdateViewChecks() {
 }
 
 void CMainFrame::UpdateStatus() {
-	std::wstring texts[4], title = L"CodeDiff";
+	std::wstring texts[CCompareView::StatusCount], title = L"CodeDiff";
 	if (auto view = GetActiveView()) {
-		auto& diff = view->Diff();
-		DFVINFO info{};
-		diff.GetInfo(&info);
-		texts[0] = view->GetDescription();
-		if (diff.IsComparing())
-			texts[1] = L"Comparing...";
-		else if (info.changes == 0)
-			texts[1] = L"Identical";
-		else if (auto current = diff.GetCurrentChange(); current >= 0)
-			texts[1] = std::format(L"Change {} of {}", current + 1, info.changes);
-		else
-			texts[1] = std::format(L"{} change{}", info.changes, info.changes == 1 ? L"" : L"s");
-		texts[2] = std::format(L"+{} -{}", info.inserted, info.deleted);
-		auto left = view->GetSide(false).Encoding, right = view->GetSide(true).Encoding;
-		texts[3] = left == right ? TextDecoder::EncodingName(left)
-			: std::format(L"{} -> {}", TextDecoder::EncodingName(left), TextDecoder::EncodingName(right));
+		view->GetStatusTexts(texts);
 		title = view->GetTitle() + L" - CodeDiff";
 	}
 	else {
-		texts[0] = L"Ready";
+		texts[CCompareView::StatusDescription] = L"Ready";
 	}
-	for (int i = 0; i < 4; i++) {
-		if (texts[i] != m_StatusTexts[i]) {
-			m_StatusTexts[i] = texts[i];
-			m_StatusBar.SetPaneText(s_Panes[i], texts[i].c_str());
+	for (int i = 0; i < _countof(s_Panes); i++) {
+		auto& text = texts[s_PaneTexts[i]];
+		if (text != m_StatusTexts[i]) {
+			m_StatusTexts[i] = text;
+			m_StatusBar.SetPaneText(s_Panes[i], text.c_str());
 		}
 	}
 	if (title != m_Title) {
@@ -233,29 +229,52 @@ void CMainFrame::UpdateStatus() {
 	}
 }
 
-bool CMainFrame::CompareFiles(std::wstring const& left, std::wstring const& right) {
+bool CMainFrame::Compare(std::shared_ptr<IDiffSource> source) {
 	auto view = new CCompareView;
 	if (!view->Create(m_Tabs, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN)) {
 		delete view;
 		return false;
 	}
-	std::wstring error;
-	CWaitCursor wait;
-	if (!view->LoadFiles(left, right, error)) {
-		view->DestroyWindow();	// deletes it
-		ShowError(m_hWnd, error);
-		return false;
-	}
-	m_Tabs.AddPage(view->m_hWnd, view->GetTitle().c_str(), -1, view);
+	auto title = source->GetTitle();
+	// the files are listed and read on the view's worker thread: it says when it can't
+	view->Open(std::move(source));
+	m_Tabs.AddPage(view->m_hWnd, title.c_str(), -1, view);
 	view->SetFocus();
 	return true;
 }
 
-void CMainFrame::ShowCompareDialog(std::wstring const& left, std::wstring const& right) {
+bool CMainFrame::CompareFiles(std::wstring const& left, std::wstring const& right) {
+	for (auto& path : { left, right }) {
+		if (!::PathFileExistsW(path.c_str()) || ::PathIsDirectoryW(path.c_str())) {
+			ShowError(m_hWnd, std::format(L"File not found:\n{}", path));
+			return false;
+		}
+	}
+	return Compare(std::make_shared<LocalFilePairSource>(left, right));
+}
+
+bool CMainFrame::CompareFolders(std::wstring const& left, std::wstring const& right) {
+	for (auto& path : { left, right }) {
+		if (!::PathIsDirectoryW(path.c_str())) {
+			ShowError(m_hWnd, std::format(L"Folder not found:\n{}", path));
+			return false;
+		}
+	}
+	m_LastFolders[0] = left;
+	m_LastFolders[1] = right;
+	return Compare(std::make_shared<LocalFolderSource>(left, right, AppSettings::Get().FolderIgnore()));
+}
+
+void CMainFrame::ShowCompareDialog(bool folders, std::wstring const& left, std::wstring const& right) {
 	CCompareFilesDlg dlg;
+	dlg.Folders = folders;
 	dlg.Left = left;
 	dlg.Right = right;
-	if (dlg.DoModal(m_hWnd) == IDOK)
+	if (dlg.DoModal(m_hWnd) != IDOK)
+		return;
+	if (folders)
+		CompareFolders(dlg.Left, dlg.Right);
+	else
 		CompareFiles(dlg.Left, dlg.Right);
 }
 
@@ -264,10 +283,15 @@ void CMainFrame::ProcessCommandLine(PCWSTR) {
 	auto args = ::CommandLineToArgvW(::GetCommandLineW(), &count);
 	if (!args)
 		return;
-	if (count >= 3)
-		CompareFiles(args[1], args[2]);
-	else if (count == 2)
-		ShowCompareDialog(args[1]);
+	if (count >= 3) {
+		if (::PathIsDirectoryW(args[1]) && ::PathIsDirectoryW(args[2]))
+			CompareFolders(args[1], args[2]);
+		else
+			CompareFiles(args[1], args[2]);
+	}
+	else if (count == 2) {
+		ShowCompareDialog(::PathIsDirectoryW(args[1]) != FALSE, args[1]);
+	}
 	::LocalFree(args);
 }
 
@@ -284,17 +308,22 @@ LRESULT CMainFrame::OnDropFiles(UINT, WPARAM wParam, LPARAM, BOOL&) {
 	::DragFinish(drop);
 	::SetForegroundWindow(m_hWnd);
 
-	for (auto& file : files) {
-		if (::PathIsDirectoryW(file.c_str())) {
-			ShowError(m_hWnd, L"Comparing folders isn't supported yet.");
-			return 0;
-		}
+	if (files.empty())
+		return 0;
+	// two files or folders: compare them; one: the other is asked for
+	bool folder = ::PathIsDirectoryW(files[0].c_str()) != FALSE;
+	if (files.size() == 1) {
+		ShowCompareDialog(folder, files[0]);
 	}
-	// two files: compare them; one: the other is asked for
-	if (files.size() >= 2)
+	else if (folder != (::PathIsDirectoryW(files[1].c_str()) != FALSE)) {
+		ShowError(m_hWnd, L"Drop two files or two folders to compare them.");
+	}
+	else if (folder) {
+		CompareFolders(files[0], files[1]);
+	}
+	else {
 		CompareFiles(files[0], files[1]);
-	else if (files.size() == 1)
-		ShowCompareDialog(files[0]);
+	}
 	return 0;
 }
 
@@ -311,19 +340,26 @@ LRESULT CMainFrame::OnFileExit(WORD, WORD, HWND, BOOL&) {
 }
 
 LRESULT CMainFrame::OnFileCompare(WORD, WORD, HWND, BOOL&) {
-	// the active comparison's files to start from
-	auto view = GetActiveView();
-	ShowCompareDialog(view ? view->GetSide(false).Path : L"", view ? view->GetSide(true).Path : L"");
+	// the active comparison's files to start from (a file pair's, or the file shown of two folders)
+	std::wstring paths[2];
+	if (auto view = GetActiveView(); view && view->GetSource() && view->GetCurrentFile()) {
+		auto file = view->GetCurrentFile();
+		if (file->HasSide(false) && file->HasSide(true))
+			for (int side = 0; side < 2; side++)
+				paths[side] = view->GetSource()->GetDisplayPath(*file, side);
+	}
+	ShowCompareDialog(false, paths[0], paths[1]);
+	return 0;
+}
+
+LRESULT CMainFrame::OnFileCompareFolders(WORD, WORD, HWND, BOOL&) {
+	ShowCompareDialog(true, m_LastFolders[0], m_LastFolders[1]);
 	return 0;
 }
 
 LRESULT CMainFrame::OnFileReload(WORD, WORD, HWND, BOOL&) {
-	if (auto view = GetActiveView()) {
-		std::wstring error;
-		CWaitCursor wait;
-		if (!view->Reload(error))
-			ShowError(m_hWnd, error);
-	}
+	if (auto view = GetActiveView())
+		view->Reload();
 	return 0;
 }
 
@@ -375,6 +411,7 @@ LRESULT CMainFrame::OnViewOption(WORD, WORD id, HWND, BOOL&) {
 		case ID_VIEW_IGNOREWHITESPACE: settings.IgnoreWhitespace(!settings.IgnoreWhitespace()); break;
 		case ID_VIEW_IGNORECASE: settings.IgnoreCase(!settings.IgnoreCase()); break;
 		case ID_VIEW_LINENUMBERS: settings.LineNumbers(!settings.LineNumbers()); break;
+		case ID_VIEW_SHOWIDENTICAL: settings.ShowIdentical(!settings.ShowIdentical()); break;
 	}
 	settings.Save();
 	ApplySettingsToViews();
@@ -406,10 +443,18 @@ LRESULT CMainFrame::OnViewNextChange(WORD, WORD id, HWND, BOOL&) {
 
 LRESULT CMainFrame::OnViewSwap(WORD, WORD, HWND, BOOL&) {
 	if (auto view = GetActiveView()) {
-		std::wstring error;
-		if (!view->Swap(error))
-			ShowError(m_hWnd, error);
-		m_Tabs.SetPageTitle(m_Tabs.GetActivePage(), view->GetTitle().c_str());
+		if (view->Swap())
+			m_Tabs.SetPageTitle(m_Tabs.GetActivePage(), view->GetTitle().c_str());
+		else
+			::MessageBeep(MB_OK);
+	}
+	return 0;
+}
+
+LRESULT CMainFrame::OnViewNextFile(WORD, WORD id, HWND, BOOL&) {
+	if (auto view = GetActiveView()) {
+		if (!view->NextFile(id == ID_VIEW_NEXTFILE))
+			::MessageBeep(MB_OK);
 	}
 	return 0;
 }

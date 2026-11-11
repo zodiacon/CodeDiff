@@ -21,6 +21,8 @@
 #define IDC_BROWSE_LEFT                 1002
 #define IDC_BROWSE_RIGHT                1003
 #define IDC_SWAP                        1004
+#define IDC_LEFT_LABEL                  1005
+#define IDC_RIGHT_LABEL                 1006
 #define ID_WINDOW_CLOSE                 32772
 #define ID_WINDOW_CLOSE_ALL             32773
 #define ID_FILE_COMPARE                 32800
@@ -41,17 +43,22 @@
 #define ID_VIEW_EXPANDALL               32815
 #define ID_OPTIONS_DARKMODE             32816
 #define ID_VIEW_TOGGLELAYOUT            32817
+#define ID_FILE_COMPAREFOLDERS          32818
+#define ID_VIEW_NEXTFILE                32819
+#define ID_VIEW_PREVFILE                32820
+#define ID_VIEW_SHOWIDENTICAL           32821
 #define ID_PANE_CHANGE                  32900
 #define ID_PANE_LINES                   32901
 #define ID_PANE_ENCODING                32902
+#define ID_PANE_FILE                    32903
 
 // Next default values for new objects
 //
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        210
-#define _APS_NEXT_COMMAND_VALUE         32818
-#define _APS_NEXT_CONTROL_VALUE         1005
+#define _APS_NEXT_COMMAND_VALUE         32822
+#define _APS_NEXT_CONTROL_VALUE         1007
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

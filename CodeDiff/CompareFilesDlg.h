@@ -2,12 +2,13 @@
 
 #include "resource.h"
 
-// File > Compare Files: the two paths, typed (with autocompletion), browsed for, or given (a dropped file)
+// File > Compare Files or Compare Folders: the two paths, typed (with autocompletion), browsed for, or given (a dropped one)
 class CCompareFilesDlg : public CDialogImpl<CCompareFilesDlg> {
 public:
 	enum { IDD = IDD_COMPAREFILES };
 
 	std::wstring Left, Right;
+	bool Folders{ false };
 
 	BEGIN_MSG_MAP(CCompareFilesDlg)
 		MESSAGE_HANDLER(WM_INITDIALOG, OnInitDialog)

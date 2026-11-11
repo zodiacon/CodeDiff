@@ -56,6 +56,7 @@ BEGIN
     POPUP "&File"
     BEGIN
         MENUITEM "&Compare Files...\tCtrl+O",   ID_FILE_COMPARE
+        MENUITEM "Compare &Folders...\tCtrl+Shift+O", ID_FILE_COMPAREFOLDERS
         MENUITEM "&Reload\tF5",                 ID_FILE_RELOAD
         MENUITEM SEPARATOR
         MENUITEM "Save &Patch As...\tCtrl+S",   ID_FILE_SAVEPATCH
@@ -82,9 +83,12 @@ BEGIN
         END
         MENUITEM "&Expand All Folds",           ID_VIEW_EXPANDALL
         MENUITEM "&Line Numbers",               ID_VIEW_LINENUMBERS
+        MENUITEM "Show &Identical Files",       ID_VIEW_SHOWIDENTICAL
         MENUITEM SEPARATOR
         MENUITEM "&Next Change\tF7",            ID_VIEW_NEXTCHANGE
         MENUITEM "&Previous Change\tShift+F7",  ID_VIEW_PREVCHANGE
+        MENUITEM "Next &File\tF8",              ID_VIEW_NEXTFILE
+        MENUITEM "Previous F&ile\tShift+F8",    ID_VIEW_PREVFILE
         MENUITEM SEPARATOR
         MENUITEM "S&wap Sides",                 ID_VIEW_SWAP
         MENUITEM SEPARATOR
@@ -115,6 +119,8 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Next Change\tF7",            ID_VIEW_NEXTCHANGE
         MENUITEM "&Previous Change\tShift+F7",  ID_VIEW_PREVCHANGE
+        MENUITEM "Next &File\tF8",              ID_VIEW_NEXTFILE
+        MENUITEM "Previous F&ile\tShift+F8",    ID_VIEW_PREVFILE
         MENUITEM SEPARATOR
         MENUITEM "&Expand All Folds",           ID_VIEW_EXPANDALL
         MENUITEM "&Unified",                    ID_VIEW_TOGGLELAYOUT
@@ -162,10 +168,10 @@ STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSM
 CAPTION "Compare Files"
 FONT 9, "Segoe UI", 400, 0, 0x0
 BEGIN
-    LTEXT           "&Left (old):",IDC_STATIC,7,9,50,8
+    LTEXT           "&Left (old):",IDC_LEFT_LABEL,7,9,50,8
     EDITTEXT        IDC_LEFT,58,7,252,14,ES_AUTOHSCROLL
     PUSHBUTTON      "...",IDC_BROWSE_LEFT,314,7,19,14
-    LTEXT           "&Right (new):",IDC_STATIC,7,30,50,8
+    LTEXT           "&Right (new):",IDC_RIGHT_LABEL,7,30,50,8
     EDITTEXT        IDC_RIGHT,58,28,252,14,ES_AUTOHSCROLL
     PUSHBUTTON      "...",IDC_BROWSE_RIGHT,314,28,19,14
     PUSHBUTTON      "&Swap",IDC_SWAP,58,47,50,14
@@ -182,6 +188,7 @@ END
 IDR_MAINFRAME ACCELERATORS
 BEGIN
     "O",            ID_FILE_COMPARE,        VIRTKEY, CONTROL
+    "O",            ID_FILE_COMPAREFOLDERS, VIRTKEY, SHIFT, CONTROL
     "S",            ID_FILE_SAVEPATCH,      VIRTKEY, CONTROL
     VK_F5,          ID_FILE_RELOAD,         VIRTKEY
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
@@ -190,6 +197,8 @@ BEGIN
     "W",            ID_VIEW_IGNOREWHITESPACE, VIRTKEY, SHIFT, CONTROL
     VK_F7,          ID_VIEW_NEXTCHANGE,     VIRTKEY
     VK_F7,          ID_VIEW_PREVCHANGE,     VIRTKEY, SHIFT
+    VK_F8,          ID_VIEW_NEXTFILE,       VIRTKEY
+    VK_F8,          ID_VIEW_PREVFILE,       VIRTKEY, SHIFT
     "W",            ID_WINDOW_CLOSE,        VIRTKEY, CONTROL
     VK_F4,          ID_WINDOW_CLOSE,        VIRTKEY, CONTROL
 END
@@ -265,6 +274,10 @@ BEGIN
     ID_VIEW_SWAP            "Swap the left and right files\nSwap Sides"
     ID_VIEW_EXPANDALL       "Open every fold of unchanged lines\nExpand All"
     ID_OPTIONS_DARKMODE     "Switch between dark and light mode\nDark Mode"
+    ID_FILE_COMPAREFOLDERS  "Compare two folders, file by file\nCompare Folders (Ctrl+Shift+O)"
+    ID_VIEW_NEXTFILE        "Show the next file in the list\nNext File (F8)"
+    ID_VIEW_PREVFILE        "Show the previous file in the list\nPrevious File (Shift+F8)"
+    ID_VIEW_SHOWIDENTICAL   "List the files that are the same on both sides too\nShow Identical Files"
 END
 
 STRINGTABLE
@@ -272,6 +285,7 @@ BEGIN
     ID_PANE_CHANGE          "Change 0000 of 0000"
     ID_PANE_LINES           "+000000 -000000"
     ID_PANE_ENCODING        "UTF-16 LE -> UTF-16 LE"
+    ID_PANE_FILE            "Scanning: 000000 files"
 END
 
 STRINGTABLE
