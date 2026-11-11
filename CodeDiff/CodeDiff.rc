@@ -14,7 +14,7 @@
 #undef APSTUDIO_READONLY_SYMBOLS
 
 /////////////////////////////////////////////////////////////////////////////
-// English (U.S.) resources
+// English (United States) resources
 
 #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
@@ -26,19 +26,19 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 // TEXTINCLUDE
 //
 
-1 TEXTINCLUDE
+1 TEXTINCLUDE 
 BEGIN
     "resource.h\0"
 END
 
-2 TEXTINCLUDE
+2 TEXTINCLUDE 
 BEGIN
     "#include ""atlres.h""\r\n"
     "#include ""winres.h""\r\n"
     "\0"
 END
 
-3 TEXTINCLUDE
+3 TEXTINCLUDE 
 BEGIN
     "\0"
 END
@@ -78,12 +78,13 @@ BEGIN
         MENUITEM "Ignore &Case",                ID_VIEW_IGNORECASE
         POPUP "Conte&xt Lines"
         BEGIN
-            MENUITEM "&3",                      ID_CONTEXT_3
-            MENUITEM "&10",                     ID_CONTEXT_10
-            MENUITEM "&All (No Folding)",       ID_CONTEXT_ALL
+            MENUITEM "&3",                          ID_CONTEXT_3
+            MENUITEM "&10",                         ID_CONTEXT_10
+            MENUITEM "&All (No Folding)",           ID_CONTEXT_ALL
         END
         MENUITEM "&Expand All Folds",           ID_VIEW_EXPANDALL
         MENUITEM "&Line Numbers",               ID_VIEW_LINENUMBERS
+        MENUITEM "Syntax &Highlighting",        ID_VIEW_SYNTAX
         MENUITEM "Show &Identical Files",       ID_VIEW_SHOWIDENTICAL
         MENUITEM SEPARATOR
         MENUITEM "&Next Change\tF7",            ID_VIEW_NEXTCHANGE
@@ -139,14 +140,23 @@ END
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
 IDR_MAINFRAME           ICON                    "res\\CodeDiff.ico"
+
 IDI_OPEN                ICON                    "res\\open.ico"
+
 IDI_SAVE                ICON                    "res\\save.ico"
+
 IDI_COPY                ICON                    "res\\copy.ico"
+
 IDI_REFRESH             ICON                    "res\\refresh.ico"
+
 IDI_NEXT                ICON                    "res\\next.ico"
+
 IDI_PREV                ICON                    "res\\prev.ico"
+
 IDI_UNIFIED             ICON                    "res\\unified.ico"
+
 IDI_WHITESPACE          ICON                    "res\\whitespace.ico"
+
 IDI_GITHUB              ICON                    "res\\github.ico"
 
 
@@ -155,15 +165,14 @@ IDI_GITHUB              ICON                    "res\\github.ico"
 // Dialog
 //
 
-IDD_ABOUTBOX DIALOGEX 0, 0, 187, 102
+IDD_ABOUTBOX DIALOGEX 0, 0, 226, 89
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "About"
+CAPTION "About CodeDiff"
 FONT 9, "Segoe UI", 400, 0, 0x0
 BEGIN
-    DEFPUSHBUTTON   "OK",IDOK,130,81,50,14
-    CTEXT           "CodeDiff v1.0\n\n(c) Copyright 2026",IDC_STATIC,25,57,78,32
-    ICON            IDR_MAINFRAME,IDC_STATIC,55,26,18,20
-    GROUPBOX        "",IDC_STATIC,7,7,115,88
+    DEFPUSHBUTTON   "OK",IDOK,88,68,50,14
+    CTEXT           "CodeDiff v1.0\n\n(c) Copyright 2026",IDC_STATIC,49,16,78,32
+    ICON            IDR_MAINFRAME,IDC_STATIC,1,3,18,17
 END
 
 IDD_OPENGITHUB DIALOGEX 0, 0, 360, 92
@@ -191,7 +200,7 @@ BEGIN
     LTEXT           "&Host:",IDC_STATIC,15,58,70,8
     EDITTEXT        IDC_HOST,90,56,225,14,ES_AUTOHSCROLL
     LTEXT           "&New token:",IDC_STATIC,15,77,70,8
-    EDITTEXT        IDC_TOKEN,90,75,225,14,ES_AUTOHSCROLL | ES_PASSWORD
+    EDITTEXT        IDC_TOKEN,90,75,225,14,ES_PASSWORD | ES_AUTOHSCROLL
     LTEXT           "",IDC_TOKENSTATUS,15,94,220,24
     PUSHBUTTON      "&Remove Saved Token",IDC_REMOVETOKEN,240,96,75,14
     DEFPUSHBUTTON   "OK",IDOK,219,129,50,14
@@ -226,14 +235,14 @@ BEGIN
     "O",            ID_FILE_COMPAREFOLDERS, VIRTKEY, SHIFT, CONTROL
     "G",            ID_FILE_OPENGITHUB,     VIRTKEY, CONTROL
     "S",            ID_FILE_SAVEPATCH,      VIRTKEY, CONTROL
-    VK_F5,          ID_FILE_RELOAD,         VIRTKEY
+    VK_F5,          ID_FILE_RELOAD,         VIRTKEY 
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
     VK_INSERT,      ID_EDIT_COPY,           VIRTKEY, CONTROL
     "C",            ID_EDIT_COPYDIFF,       VIRTKEY, SHIFT, CONTROL
     "W",            ID_VIEW_IGNOREWHITESPACE, VIRTKEY, SHIFT, CONTROL
-    VK_F7,          ID_VIEW_NEXTCHANGE,     VIRTKEY
+    VK_F7,          ID_VIEW_NEXTCHANGE,     VIRTKEY 
     VK_F7,          ID_VIEW_PREVCHANGE,     VIRTKEY, SHIFT
-    VK_F8,          ID_VIEW_NEXTFILE,       VIRTKEY
+    VK_F8,          ID_VIEW_NEXTFILE,       VIRTKEY 
     VK_F8,          ID_VIEW_PREVFILE,       VIRTKEY, SHIFT
     "W",            ID_WINDOW_CLOSE,        VIRTKEY, CONTROL
     VK_F4,          ID_WINDOW_CLOSE,        VIRTKEY, CONTROL
@@ -262,20 +271,46 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName", "Scorpio Software\0"
-            VALUE "FileDescription", "CodeDiff\0"
-            VALUE "FileVersion", "1, 0, 0, 1\0"
-            VALUE "InternalName", "CodeDiff\0"
-            VALUE "LegalCopyright", "Copyright 2026\0"
-            VALUE "OriginalFilename", "CodeDiff.exe\0"
-            VALUE "ProductName", "CodeDiff\0"
-            VALUE "ProductVersion", "1, 0, 0, 1\0"
+            VALUE "CompanyName", "Scorpio Software"
+            VALUE "FileDescription", "CodeDiff"
+            VALUE "FileVersion", "1, 0, 0, 1"
+            VALUE "InternalName", "CodeDiff"
+            VALUE "LegalCopyright", "Copyright 2026"
+            VALUE "OriginalFilename", "CodeDiff.exe"
+            VALUE "ProductName", "CodeDiff"
+            VALUE "ProductVersion", "1, 0, 0, 1"
         END
     END
     BLOCK "VarFileInfo"
     BEGIN
-        VALUE "Translation", 0x0409, 0x04B0
+        VALUE "Translation", 0x409, 1200
     END
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// DESIGNINFO
+//
+
+#ifdef APSTUDIO_INVOKED
+GUIDELINES DESIGNINFO
+BEGIN
+    IDD_ABOUTBOX, DIALOG
+    BEGIN
+    END
+END
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// AFX_DIALOG_LAYOUT
+//
+
+IDD_ABOUTBOX AFX_DIALOG_LAYOUT
+BEGIN
+    0
 END
 
 
@@ -298,8 +333,8 @@ BEGIN
     ID_EDIT_COPYDIFF        "Copy the differences as a unified diff\nCopy Unified Diff (Ctrl+Shift+C)"
     ID_VIEW_SIDEBYSIDE      "Show the files side by side\nSide by Side"
     ID_VIEW_UNIFIED         "Show the changes in one pane\nUnified"
-    ID_VIEW_TOGGLELAYOUT    "Show the changes in one pane\nUnified"
-    ID_VIEW_IGNOREWHITESPACE "Treat runs of whitespace as equal\nIgnore Whitespace Changes (Ctrl+Shift+W)"
+    ID_VIEW_IGNOREWHITESPACE 
+                            "Treat runs of whitespace as equal\nIgnore Whitespace Changes (Ctrl+Shift+W)"
     ID_VIEW_IGNORECASE      "Compare without regard to case\nIgnore Case"
     ID_VIEW_LINENUMBERS     "Show line numbers\nLine Numbers"
     ID_CONTEXT_3            "Fold unchanged lines, keeping 3 around each change\nContext: 3 Lines"
@@ -309,20 +344,26 @@ BEGIN
     ID_VIEW_PREVCHANGE      "Go to the previous change\nPrevious Change (Shift+F7)"
     ID_VIEW_SWAP            "Swap the left and right files\nSwap Sides"
     ID_VIEW_EXPANDALL       "Open every fold of unchanged lines\nExpand All"
+END
+
+STRINGTABLE
+BEGIN
     ID_OPTIONS_DARKMODE     "Switch between dark and light mode\nDark Mode"
+    ID_VIEW_TOGGLELAYOUT    "Show the changes in one pane\nUnified"
     ID_FILE_COMPAREFOLDERS  "Compare two folders, file by file\nCompare Folders (Ctrl+Shift+O)"
-    ID_FILE_OPENGITHUB      "Open a GitHub pull request, commit or comparison\nOpen from GitHub (Ctrl+G)"
-    ID_OPTIONS_GITHUB       "The GitHub API's URL and token\nGitHub Settings"
     ID_VIEW_NEXTFILE        "Show the next file in the list\nNext File (F8)"
     ID_VIEW_PREVFILE        "Show the previous file in the list\nPrevious File (Shift+F8)"
     ID_VIEW_SHOWIDENTICAL   "List the files that are the same on both sides too\nShow Identical Files"
+    ID_FILE_OPENGITHUB      "Open a GitHub pull request, commit or comparison\nOpen from GitHub (Ctrl+G)"
+    ID_OPTIONS_GITHUB       "The GitHub API's URL and token\nGitHub Settings"
+    ID_VIEW_SYNTAX          "Color keywords, strings and comments by the file's language\nSyntax Highlighting"
 END
 
 STRINGTABLE
 BEGIN
     ID_PANE_CHANGE          "Change 0000 of 0000"
     ID_PANE_LINES           "+000000 -000000"
-    ID_PANE_ENCODING        "UTF-16 LE -> UTF-16 LE"
+    ID_PANE_ENCODING        "UTF-16 LE -> UTF-16 LE  -  PowerShell"
     ID_PANE_FILE            "Listing: 000000 files"
     ID_PANE_RATE            "GitHub: 00000/00000"
 END
@@ -342,12 +383,26 @@ STRINGTABLE
 BEGIN
     ID_FILE_NEW             "Create a new document\nNew"
     ID_FILE_OPEN            "Open an existing document\nOpen"
+END
+
+STRINGTABLE
+BEGIN
     ID_APP_ABOUT            "Display program information, version number and copyright\nAbout"
     ID_APP_EXIT             "Quit the application\nExit"
+END
+
+STRINGTABLE
+BEGIN
     ID_EDIT_COPY            "Copy the selection\nCopy (Ctrl+C)"
+END
+
+STRINGTABLE
+BEGIN
     ID_VIEW_TOOLBAR         "Show or hide the toolbar\nToggle Toolbar"
     ID_VIEW_STATUS_BAR      "Show or hide the status bar\nToggle Status Bar"
 END
 
-#endif    // English (U.S.) resources
+#endif    // English (United States) resources
 /////////////////////////////////////////////////////////////////////////////
+
+

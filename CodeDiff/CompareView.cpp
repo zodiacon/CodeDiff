@@ -132,6 +132,7 @@ LRESULT CCompareView::OnShowWindow(UINT, WPARAM wParam, LPARAM, BOOL& bHandled) 
 
 LRESULT CCompareView::OnThemeChanged(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 	UpdateTreeColors();
+	UpdatePalette();
 	bHandled = FALSE;
 	return 0;
 }
@@ -155,6 +156,8 @@ LRESULT CCompareView::OnDiffContextMenu(int, LPNMHDR hdr, BOOL&) {
 }
 
 LRESULT CCompareView::OnDiffDone(int, LPNMHDR, BOOL&) {
+	if (m_HighlightPending)
+		InstallHighlighter(std::move(m_PendingHighlighter), m_PendingStates);
 	UpdateFileStats();
 	return 0;
 }
@@ -398,16 +401,79 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	m_Encodings[1] = result->Texts[1].Encoding;
 	auto& left = result->Texts[0].Text;
 	auto& right = result->Texts[1].Text;
+	std::vector<uint32_t> states[2];
+	auto highlighter = MakeHighlighter(file.GetPath(), left, right, states);
 	m_Diff.SetTitles(titles[0].c_str(), titles[1].c_str());
 	m_Diff.SetTexts(left.c_str(), right.c_str(), (int)left.size(), (int)right.size());
-	if (!m_Diff.IsComparing())
+	if (m_Diff.IsComparing()) {
+		// the old texts are shown until the compare is done (DFVN_DIFFDONE)
+		m_PendingHighlighter = std::move(highlighter);
+		m_PendingStates[0] = std::move(states[0]);
+		m_PendingStates[1] = std::move(states[1]);
+		m_HighlightPending = true;
+	}
+	else {
+		InstallHighlighter(std::move(highlighter), states);
 		UpdateFileStats();
+	}
 	return 0;
 }
 
 void CCompareView::ClearDiff(std::wstring const& leftTitle, std::wstring const& rightTitle) {
 	m_Diff.SetTitles(leftTitle.c_str(), rightTitle.c_str());
 	m_Diff.SetTexts(L"", L"", 0, 0);
+	std::vector<uint32_t> none[2];
+	m_PendingHighlighter.reset();
+	m_HighlightPending = false;
+	InstallHighlighter(nullptr, none);
+}
+
+//
+// Syntax highlighting
+//
+
+std::unique_ptr<SyntaxHighlighter> CCompareView::MakeHighlighter(std::wstring const& path, std::wstring_view left, std::wstring_view right,
+	std::vector<uint32_t> (&states)[2]) const {
+	if (!AppSettings::Get().SyntaxHighlighting())
+		return nullptr;
+	auto language = SyntaxHighlighter::FindLanguage(path);
+	if (!language)
+		return nullptr;
+	auto highlighter = std::make_unique<SyntaxHighlighter>(language);
+	states[0] = highlighter->ComputeStates(left);
+	states[1] = highlighter->ComputeStates(right);
+	return highlighter;
+}
+
+void CCompareView::InstallHighlighter(std::unique_ptr<SyntaxHighlighter> highlighter, std::vector<uint32_t> (&states)[2]) {
+	m_HighlightPending = false;
+	m_Highlighter = std::move(highlighter);
+	m_States[0] = std::move(states[0]);
+	m_States[1] = std::move(states[1]);
+	UpdatePalette();
+	m_Diff.InvalidateStyles();
+}
+
+void CCompareView::UpdatePalette() {
+	if (!m_Highlighter) {
+		if (m_Diff.GetStylePaletteCount())
+			m_Diff.SetStylePalette(nullptr, 0);
+		return;
+	}
+	auto palette = SyntaxHighlighter::GetPalette(WTLHelper::IsDarkMode());
+	m_Diff.SetStylePalette(palette.data(), palette.size());
+}
+
+LRESULT CCompareView::OnGetLineStyle(int, LPNMHDR hdr, BOOL&) {
+	auto nm = reinterpret_cast<NMDFVLINESTYLE*>(hdr);
+	if (!m_Highlighter)
+		return 0;
+	auto& states = m_States[nm->right ? 1 : 0];
+	auto state = nm->line < states.size() ? states[nm->line] : 0;
+	m_Highlighter->Tokenize(std::wstring_view(nm->text, nm->length), state, m_Spans);
+	nm->spans = m_Spans.data();
+	nm->spanCount = m_Spans.size();
+	return 0;
 }
 
 void CCompareView::UpdateFileStats() {
@@ -592,6 +658,17 @@ void CCompareView::ApplySettings() {
 	m_Diff.SetTabSize(settings.TabSize());
 	// the options change the counts
 	UpdateFileStats();
+	// highlighting turned on or off: for the texts shown (from the diff, which has them)
+	if (settings.SyntaxHighlighting() != m_SyntaxEnabled) {
+		m_SyntaxEnabled = settings.SyntaxHighlighting();
+		if (auto file = GetCurrentFile(); file && HasFile() && !m_Diff.IsComparing()) {
+			std::vector<uint32_t> states[2];
+			auto left = m_Diff.GetText(false), right = m_Diff.GetText(true);
+			auto highlighter = MakeHighlighter(file->GetPath(), std::wstring_view(left, left.GetLength()),
+				std::wstring_view(right, right.GetLength()), states);
+			InstallHighlighter(std::move(highlighter), states);
+		}
+	}
 	// rebuilt only when the files shown change (it forgets what was collapsed)
 	if (settings.ShowIdentical() != m_ShowIdentical && !m_Scanning)
 		BuildTree();
@@ -649,6 +726,9 @@ void CCompareView::GetStatusTexts(std::wstring (&texts)[StatusCount]) const {
 			right = left;
 		texts[StatusEncoding] = left == right ? TextDecoder::EncodingName(left)
 			: std::format(L"{} -> {}", TextDecoder::EncodingName(left), TextDecoder::EncodingName(right));
+		// the language, when it's highlighted
+		if (auto language = SyntaxHighlighter::GetName(m_Highlighter ? m_Highlighter->GetLanguage() : nullptr); *language)
+			texts[StatusEncoding] += std::wstring(L"  \u00B7  ") + language;
 	}
 }
 

@@ -2,6 +2,7 @@
 
 #include "DiffSource.h"
 #include "BackgroundWorker.h"
+#include "SyntaxHighlighter.h"
 #include <TreeListView.h>
 #include <CustomSplitterWindow.h>
 
@@ -49,6 +50,7 @@ public:
 		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
+		NOTIFY_CODE_HANDLER(DFVN_GETLINESTYLE, OnGetLineStyle)
 		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
 		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnTreeGetDispInfo)
 		NOTIFY_CODE_HANDLER(TLVN_SELCHANGED, OnTreeSelChanged)
@@ -92,6 +94,7 @@ private:
 	LRESULT OnThemeChanged(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnDiffContextMenu(int, LPNMHDR, BOOL&);
 	LRESULT OnDiffDone(int, LPNMHDR, BOOL&);
+	LRESULT OnGetLineStyle(int, LPNMHDR, BOOL&);
 	LRESULT OnCustomDraw(int, LPNMHDR, BOOL&);
 	LRESULT OnTreeGetDispInfo(int, LPNMHDR, BOOL&);
 	LRESULT OnTreeSelChanged(int, LPNMHDR, BOOL&);
@@ -115,6 +118,12 @@ private:
 	void SelectFile(int index);			// in the tree, without loading
 	int GetCurrentRow() const;			// m_Current's place in m_Order, -1 if it isn't shown
 	void UpdateTreeColors();
+	// a highlighter for the file (nullptr: none, or highlighting is off), with its sides' line states
+	std::unique_ptr<SyntaxHighlighter> MakeHighlighter(std::wstring const& path, std::wstring_view left, std::wstring_view right,
+		std::vector<uint32_t> (&states)[2]) const;
+	// for the texts the diff shows (after a compare on its worker thread, when it's done)
+	void InstallHighlighter(std::unique_ptr<SyntaxHighlighter> highlighter, std::vector<uint32_t> (&states)[2]);
+	void UpdatePalette();
 	// LPARAM of a tree item: a file's index into m_Files, or a folder's (into m_Folders) as -1 - index
 	int CompareItems(LPARAM a, LPARAM b) const;
 	static int CALLBACK CompareTreeItems(HTLITEM a, HTLITEM b, LPARAM view);
@@ -135,6 +144,14 @@ private:
 	int m_Current{ -1 };				// into m_Files: the file shown or being read
 	TextEncoding m_Encodings[2]{};		// the shown file's sides
 	std::wstring m_Error;				// why the file shown isn't
+
+	// syntax highlighting: the shown texts' language and each line's start state; pending: for texts the diff is still
+	// comparing on its worker thread (it paints the old ones until then)
+	std::unique_ptr<SyntaxHighlighter> m_Highlighter, m_PendingHighlighter;
+	std::vector<uint32_t> m_States[2], m_PendingStates[2];
+	bool m_HighlightPending{ false };
+	bool m_SyntaxEnabled{ true };		// as the highlighter was made
+	std::vector<DFVSTYLESPAN> m_Spans;	// DFVN_GETLINESTYLE's answer
 
 	std::unique_ptr<BackgroundWorker> m_Worker;
 	int m_Request{ 0 };					// the latest request: older results are dropped

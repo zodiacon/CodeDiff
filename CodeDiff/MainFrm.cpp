@@ -206,6 +206,7 @@ void CMainFrame::UpdateViewChecks() {
 	UISetCheck(ID_VIEW_IGNORECASE, settings.IgnoreCase());
 	UISetCheck(ID_VIEW_LINENUMBERS, settings.LineNumbers());
 	UISetCheck(ID_VIEW_SHOWIDENTICAL, settings.ShowIdentical());
+	UISetCheck(ID_VIEW_SYNTAX, settings.SyntaxHighlighting());
 	auto context = settings.ContextLines();
 	UISetCheck(ID_CONTEXT_3, context == 3);
 	UISetCheck(ID_CONTEXT_10, context == 10);
@@ -453,6 +454,7 @@ LRESULT CMainFrame::OnViewOption(WORD, WORD id, HWND, BOOL&) {
 		case ID_VIEW_IGNORECASE: settings.IgnoreCase(!settings.IgnoreCase()); break;
 		case ID_VIEW_LINENUMBERS: settings.LineNumbers(!settings.LineNumbers()); break;
 		case ID_VIEW_SHOWIDENTICAL: settings.ShowIdentical(!settings.ShowIdentical()); break;
+		case ID_VIEW_SYNTAX: settings.SyntaxHighlighting(!settings.SyntaxHighlighting()); break;
 	}
 	settings.Save();
 	ApplySettingsToViews();

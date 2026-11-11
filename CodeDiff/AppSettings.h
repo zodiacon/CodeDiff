@@ -15,6 +15,7 @@ struct AppSettings : Settings {
 		SETTING(ContextLines, 3, SettingType::Int32);		// DFV_ALLCONTEXT (-1): every unchanged line
 		SETTING(LineNumbers, 1, SettingType::Bool);
 		SETTING(TabSize, 4, SettingType::Int32);
+		SETTING(SyntaxHighlighting, 1, SettingType::Bool);
 		// the file list (comparing folders, and later pull requests)
 		SETTING(ShowIdentical, 0, SettingType::Bool);
 		SETTING(FileListWidth, 25, SettingType::Int32);		// percent of the view
@@ -34,6 +35,7 @@ struct AppSettings : Settings {
 	DEF_SETTING(ContextLines, int)
 	DEF_SETTING(LineNumbers, bool)
 	DEF_SETTING(TabSize, int)
+	DEF_SETTING(SyntaxHighlighting, bool)
 	DEF_SETTING(ShowIdentical, bool)
 	DEF_SETTING(FileListWidth, int)
 	DEF_SETTING_STRING(FolderIgnore)

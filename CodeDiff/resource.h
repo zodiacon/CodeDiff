@@ -58,6 +58,7 @@
 #define ID_VIEW_SHOWIDENTICAL           32821
 #define ID_FILE_OPENGITHUB              32822
 #define ID_OPTIONS_GITHUB               32823
+#define ID_VIEW_SYNTAX                  32824
 #define ID_PANE_CHANGE                  32900
 #define ID_PANE_LINES                   32901
 #define ID_PANE_ENCODING                32902
@@ -69,7 +70,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        211
-#define _APS_NEXT_COMMAND_VALUE         32824
+#define _APS_NEXT_COMMAND_VALUE         32825
 #define _APS_NEXT_CONTROL_VALUE         1014
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
