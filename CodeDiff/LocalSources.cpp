@@ -108,7 +108,8 @@ std::shared_ptr<IDiffSource> LocalFilePairSource::Swapped() const {
 	return std::make_shared<LocalFilePairSource>(m_Paths[1], m_Paths[0]);
 }
 
-bool LocalFilePairSource::Enumerate(std::vector<FileEntry>& files, std::atomic<int>& progress, std::stop_token, std::wstring&) const {
+bool LocalFilePairSource::Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token, std::wstring&) const {
+	auto& files = listing.Files;
 	FileEntry file;
 	file.OldPath = m_Paths[0];
 	file.NewPath = m_Paths[1];
@@ -212,7 +213,8 @@ bool LocalFolderSource::Scan(std::wstring const& root, std::vector<Found>& files
 	return true;
 }
 
-bool LocalFolderSource::Enumerate(std::vector<FileEntry>& files, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const {
+bool LocalFolderSource::Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const {
+	auto& files = listing.Files;
 	std::vector<Found> found[2];
 	if (!Scan(m_Roots[0], found[0], progress, stop, error) || !Scan(m_Roots[1], found[1], progress, stop, error))
 		return false;

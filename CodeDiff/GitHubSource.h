@@ -1,0 +1,42 @@
+#pragma once
+
+#include "DiffSource.h"
+#include "GitHubUrl.h"
+
+class GitHubClient;
+
+// A pull request, a commit or a comparison on GitHub. Listing asks the API for the files (a pull request's against the
+// merge base with its base branch, as GitHub shows them; a commit's against its first parent; a compare's from the merge
+// base for base...head, from base itself for base..head). A side's text is the file at its commit, from the contents
+// API (from the head repository for a pull request from a fork), kept in a cache by commit and path: a commit doesn't
+// change, so reloading lists again but reads only new commits.
+class GitHubSource : public IDiffSource {
+public:
+	// apiUrl: the setting for github.com (GitHubUrl::GetApiUrl)
+	GitHubSource(GitHubTarget target, std::wstring const& apiUrl);
+
+	std::wstring GetTitle() const override;
+	std::wstring GetDescription() const override;
+	bool IsSingleFile() const override {
+		return false;
+	}
+	std::wstring GetDisplayPath(FileEntry const& file, bool right) const override;
+	std::wstring GetPatchPath(FileEntry const& file, bool right) const override;
+	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
+	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override;
+
+	GitHubTarget const& GetTarget() const {
+		return m_Target;
+	}
+
+private:
+	struct Cache;
+
+	bool ListPullRequest(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
+	bool ListCommit(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
+	bool ListCompare(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
+
+	GitHubTarget m_Target;
+	std::shared_ptr<GitHubClient> m_Client;
+	std::shared_ptr<Cache> m_Cache;
+};

@@ -9,6 +9,7 @@
 
 class CCompareView;
 class IDiffSource;
+struct GitHubTarget;
 
 // a tab for each comparison, with close buttons; a page's data is its CCompareView
 class CMainTabView : public CNativeCustomTabViewImpl<CMainTabView> {
@@ -30,6 +31,7 @@ public:
 	// a new tab comparing the files or folders; false (after telling the user why) if they aren't there
 	bool CompareFiles(std::wstring const& left, std::wstring const& right);
 	bool CompareFolders(std::wstring const& left, std::wstring const& right);
+	bool OpenGitHub(GitHubTarget const& target);
 	// the command line: two files or folders, or one (the other is asked for)
 	void ProcessCommandLine(PCWSTR cmdLine);
 
@@ -42,6 +44,8 @@ public:
 		COMMAND_ID_HANDLER(ID_APP_EXIT, OnFileExit)
 		COMMAND_ID_HANDLER(ID_FILE_COMPARE, OnFileCompare)
 		COMMAND_ID_HANDLER(ID_FILE_COMPAREFOLDERS, OnFileCompareFolders)
+		COMMAND_ID_HANDLER(ID_FILE_OPENGITHUB, OnFileOpenGitHub)
+		COMMAND_ID_HANDLER(ID_OPTIONS_GITHUB, OnOptionsGitHub)
 		COMMAND_ID_HANDLER(ID_FILE_RELOAD, OnFileReload)
 		COMMAND_ID_HANDLER(ID_FILE_SAVEPATCH, OnFileSavePatch)
 		COMMAND_ID_HANDLER(ID_EDIT_COPY, OnEditCopy)
@@ -79,6 +83,8 @@ private:
 	LRESULT OnFileExit(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileCompare(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileCompareFolders(WORD, WORD, HWND, BOOL&);
+	LRESULT OnFileOpenGitHub(WORD, WORD, HWND, BOOL&);
+	LRESULT OnOptionsGitHub(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileReload(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileSavePatch(WORD, WORD, HWND, BOOL&);
 	LRESULT OnEditCopy(WORD, WORD, HWND, BOOL&);
@@ -114,7 +120,7 @@ private:
 	CToolBarCtrl m_ToolBar;
 	CMultiPaneStatusBarCtrl m_StatusBar;
 	// what the status bar and the title show, to set them only when they change
-	std::wstring m_StatusTexts[5];
+	std::wstring m_StatusTexts[6];
 	std::wstring m_Title;
 	std::wstring m_LastFolders[2];	// the dialog starts with them
 };

@@ -2,7 +2,7 @@
 #include "resource.h"
 #include "CompareView.h"
 #include "AppSettings.h"
-#include <ListViewhelper.h>
+#include <map>
 
 namespace {
 	PCWSTR StatusName(FileStatus status) {
@@ -16,15 +16,10 @@ namespace {
 		return L"";
 	}
 
-	// the file name and the folder it's in, either separator
+	// the file name, either separator
 	std::wstring_view NamePart(std::wstring const& path) {
 		auto slash = path.find_last_of(L"\\/");
 		return slash == std::wstring::npos ? std::wstring_view(path) : std::wstring_view(path).substr(slash + 1);
-	}
-
-	std::wstring_view FolderPart(std::wstring const& path) {
-		auto slash = path.find_last_of(L"\\/");
-		return slash == std::wstring::npos ? std::wstring_view() : std::wstring_view(path).substr(0, slash);
 	}
 
 	int CompareText(std::wstring_view a, std::wstring_view b) {
@@ -32,11 +27,20 @@ namespace {
 			a.data(), (int)a.size(), b.data(), (int)b.size(), nullptr, nullptr, 0) - CSTR_EQUAL;
 	}
 
-	// the list's default order: by folder, then name (a folder's files together)
-	int CompareByPath(FileEntry const& a, FileEntry const& b) {
-		if (int c = CompareText(FolderPart(a.GetPath()), FolderPart(b.GetPath())); c)
-			return c;
-		return CompareText(NamePart(a.GetPath()), NamePart(b.GetPath()));
+	struct LessText {
+		bool operator()(std::wstring const& a, std::wstring const& b) const {
+			return CompareText(a, b) < 0;
+		}
+	};
+
+	// the folders of the shown files, to build the tree from
+	struct FolderNode {
+		std::map<std::wstring, std::unique_ptr<FolderNode>, LessText> Folders;
+		std::vector<int> Files;	// into m_Files
+	};
+
+	LPARAM FolderData(size_t index) {
+		return -1 - (LPARAM)index;
 	}
 }
 
@@ -48,27 +52,28 @@ LRESULT CCompareView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 	m_Worker = std::make_unique<BackgroundWorker>();
 
 	m_Splitter.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
-	m_List.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_TABSTOP |
-		LVS_REPORT | LVS_OWNERDATA | LVS_SINGLESEL | LVS_SHOWSELALWAYS);
-	m_List.SetExtendedListViewStyle(LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP | LVS_EX_INFOTIP);
+	m_Tree.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_TABSTOP);
+	m_Tree.SetCallbackMode(true);
+	m_Tree.SetExtendedStyle(m_Tree.GetExtendedStyle() | LVS_EX_DOUBLEBUFFER | LVS_EX_INFOTIP);
 	struct {
 		PCWSTR Name;
 		int Width;	// at 96 DPI
 		int Format;
 	} const columns[] = {
-		{ L"Name", 170, LVCFMT_LEFT },
-		{ L"Folder", 130, LVCFMT_LEFT },
+		{ L"Name", 230, LVCFMT_LEFT },
 		{ L"Status", 70, LVCFMT_LEFT },
 		{ L"Changes", 80, LVCFMT_RIGHT },
 	};
 	static_assert(_countof(columns) == (int)Column::_Count);
 	auto dpi = DpiHelper::GetDpi(m_hWnd);
-	for (int i = 0; i < _countof(columns); i++)
-		m_List.InsertColumn(i, columns[i].Name, columns[i].Format, DpiHelper::Scale(columns[i].Width, dpi));
-	ListViewHelper::EnableColumnDpiScaling(m_List);
+	for (int i = 0; i < _countof(columns); i++) {
+		m_Tree.InsertColumn(i, columns[i].Name, DpiHelper::Scale(columns[i].Width, dpi), columns[i].Format);
+		m_Tree.SetColumnSortable(i, true);
+	}
+	UpdateTreeColors();
 
 	m_Diff.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPCHILDREN);
-	m_Splitter.SetSplitterPanes(m_List, m_Diff);
+	m_Splitter.SetSplitterPanes(m_Tree, m_Diff);
 	ApplySettings();
 	return 0;
 }
@@ -108,7 +113,7 @@ LRESULT CCompareView::OnSetFocus(UINT, WPARAM, LPARAM, BOOL&) {
 	if (m_LastFocus && ::IsWindow(m_LastFocus) && ::IsWindowVisible(m_LastFocus))
 		::SetFocus(m_LastFocus);
 	else if (m_Source && !m_Source->IsSingleFile() && !HasFile())
-		m_List.SetFocus();
+		m_Tree.SetFocus();
 	else if (m_Diff)
 		m_Diff.SetFocus();
 	return 0;
@@ -123,6 +128,20 @@ LRESULT CCompareView::OnShowWindow(UINT, WPARAM wParam, LPARAM, BOOL& bHandled) 
 	}
 	bHandled = FALSE;
 	return 0;
+}
+
+LRESULT CCompareView::OnThemeChanged(UINT, WPARAM, LPARAM, BOOL& bHandled) {
+	UpdateTreeColors();
+	bHandled = FALSE;
+	return 0;
+}
+
+void CCompareView::UpdateTreeColors() {
+	// as WinSysLive's trees: the view colors of the mode
+	bool dark = WTLHelper::IsDarkMode();
+	m_Tree.SetBkColor(dark ? DarkMode::getViewBackgroundColor() : ::GetSysColor(COLOR_WINDOW));
+	m_Tree.SetTextColor(dark ? DarkMode::getViewTextColor() : ::GetSysColor(COLOR_WINDOWTEXT));
+	m_Tree.Invalidate();
 }
 
 LRESULT CCompareView::OnDiffContextMenu(int, LPNMHDR hdr, BOOL&) {
@@ -141,23 +160,26 @@ LRESULT CCompareView::OnDiffDone(int, LPNMHDR, BOOL&) {
 }
 
 LRESULT CCompareView::OnCustomDraw(int, LPNMHDR hdr, BOOL& bHandled) {
-	if (hdr->hwndFrom != m_List) {
+	if (hdr->hwndFrom != m_Tree) {
 		bHandled = FALSE;
 		return 0;
 	}
-	auto cd = reinterpret_cast<NMLVCUSTOMDRAW*>(hdr);
+	auto cd = reinterpret_cast<NMTLVCUSTOMDRAW*>(hdr);
 	switch (cd->nmcd.dwDrawStage) {
 		case CDDS_PREPAINT:
 			return CDRF_NOTIFYITEMDRAW;
 
 		case CDDS_ITEMPREPAINT:
+		case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
 		{
-			auto row = (int)cd->nmcd.dwItemSpec;
-			if (row < 0 || row >= (int)m_Rows.size())
+			if (!cd->hItem)
+				break;
+			auto data = m_Tree.GetItemData(cd->hItem);
+			if (data < 0 || data >= (LPARAM)m_Files.size())
 				break;
 			// as git colors them: added green, deleted red; identical ones dimmed
 			bool dark = WTLHelper::IsDarkMode();
-			switch (m_Files[m_Rows[row]].Status) {
+			switch (m_Files[data].Status) {
 				case FileStatus::Added: cd->clrText = dark ? RGB(110, 210, 130) : RGB(0, 128, 0); break;
 				case FileStatus::Deleted: cd->clrText = dark ? RGB(240, 110, 110) : RGB(192, 0, 0); break;
 				case FileStatus::Renamed: cd->clrText = dark ? RGB(120, 170, 250) : RGB(0, 80, 200); break;
@@ -170,28 +192,58 @@ LRESULT CCompareView::OnCustomDraw(int, LPNMHDR hdr, BOOL& bHandled) {
 	return CDRF_DODEFAULT;
 }
 
-LRESULT CCompareView::OnListReturn(int, LPNMHDR hdr, BOOL& bHandled) {
-	if (hdr->hwndFrom != m_List) {
-		bHandled = FALSE;
-		return 0;
+LRESULT CCompareView::OnTreeGetDispInfo(int, LPNMHDR hdr, BOOL&) {
+	auto di = reinterpret_cast<NMTLVDISPINFO*>(hdr);
+	auto data = m_Tree.GetItemData(di->hItem);
+	std::wstring text;
+	if (data < 0) {
+		// a folder: its name
+		auto index = (size_t)(-1 - data);
+		if (di->iSubItem == (int)Column::Name && index < m_Folders.size())
+			text = m_Folders[index];
 	}
-	// Enter: to the diff
-	m_Diff.SetFocus();
+	else if (data < (LPARAM)m_Files.size()) {
+		auto& file = m_Files[data];
+		switch (static_cast<Column>(di->iSubItem)) {
+			case Column::Name: text = NamePart(file.GetPath()); break;
+			case Column::Status:
+				text = file.Status == FileStatus::Renamed ? std::wstring(L"Renamed from ") + std::wstring(NamePart(file.OldPath)) : StatusName(file.Status);
+				break;
+			case Column::Changes:
+				if (file.Binary)
+					text = L"Binary";
+				else if (file.Additions >= 0)
+					text = std::format(L"+{} -{}", file.Additions, file.Deletions);
+				break;
+		}
+	}
+	if (di->pszText && di->cchTextMax > 0)
+		::StringCchCopy(di->pszText, di->cchTextMax, text.c_str());
 	return 0;
 }
 
-bool CCompareView::OnDoubleClickList(HWND, int row, int, POINT const&) {
-	if (row >= 0)
-		m_Diff.SetFocus();
-	return true;
+LRESULT CCompareView::OnTreeSelChanged(int, LPNMHDR hdr, BOOL&) {
+	auto nm = reinterpret_cast<NMTLVITEMCHANGE*>(hdr);
+	// the tree is rebuilt when the listing is in: what's selected meanwhile isn't loaded
+	if (m_Scanning || !nm->hItemNew)
+		return 0;
+	auto data = m_Tree.GetItemData(nm->hItemNew);
+	if (data >= 0)
+		ShowFile((int)data);
+	return 0;
 }
 
-void CCompareView::OnStateChanged(HWND hWnd, int from, int to, UINT oldState, UINT newState) {
-	// the list is rebuilt when the scan is done: what's selected meanwhile isn't loaded
-	if (hWnd != m_List || m_Scanning || from != to || from < 0 || from >= (int)m_Rows.size())
-		return;
-	if ((newState & LVIS_SELECTED) && !(oldState & LVIS_SELECTED))
-		ShowFile(m_Rows[from]);
+LRESULT CCompareView::OnTreeActivate(int, LPNMHDR hdr, BOOL&) {
+	// Enter or a double click on a file: to the diff (on a folder, the tree expands or collapses it)
+	auto nm = reinterpret_cast<NMTLVACTIVATE*>(hdr);
+	if (nm->hItem && m_Tree.GetItemData(nm->hItem) >= 0)
+		m_Diff.SetFocus();
+	return 0;
+}
+
+LRESULT CCompareView::OnTreeSort(int, LPNMHDR, BOOL&) {
+	SortTree();
+	return 0;
 }
 
 //
@@ -202,8 +254,9 @@ void CCompareView::Open(std::shared_ptr<IDiffSource> source, std::wstring const&
 	m_Source = std::move(source);
 	m_Splitter.SetSinglePaneMode(m_Source->IsSingleFile() ? SPLIT_PANE_RIGHT : SPLIT_PANE_NONE);
 	m_Files.clear();
-	m_Rows.clear();
-	m_List.SetItemCount(0);
+	m_Title.clear();
+	m_Description.clear();
+	BuildTree();
 	m_Current = -1;
 	m_Error.clear();
 	ClearDiff();
@@ -244,7 +297,7 @@ void CCompareView::StartEnumerate(std::wstring const& keepPath) {
 		auto result = std::make_unique<EnumResult>();
 		result->Request = request;
 		result->KeepPath = keepPath;
-		result->Ok = source->Enumerate(result->Files, *progress, stop, result->Error);
+		result->Ok = source->Enumerate(result->Listing, *progress, stop, result->Error);
 		if (!stop.stop_requested())
 			PostResult(hWnd, WM_ENUMDONE, std::move(result));
 		});
@@ -256,33 +309,40 @@ LRESULT CCompareView::OnEnumDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		return 0;
 	m_Scanning = false;
 	if (!result->Ok) {
-		// what was shown stays
+		// what was shown stays; nothing yet: the diff says what's wrong
+		if (m_Files.empty())
+			ClearDiff(L"Couldn't list the files: Reload (F5) to try again");
 		AtlMessageBox(GetTopLevelParent(), result->Error.c_str(), IDS_TITLE, MB_ICONERROR);
 		return 0;
 	}
 
-	m_Files = std::move(result->Files);
+	auto& listing = result->Listing;
+	m_Files = std::move(listing.Files);
+	m_Title = std::move(listing.Title);
+	m_Description = std::move(listing.Description);
 	m_Current = -1;
-	BuildRows();
+	BuildTree();
 
 	// the file shown before, else the first
-	int row = -1;
+	int file = -1;
 	if (!result->KeepPath.empty()) {
-		for (int i = 0; i < (int)m_Rows.size(); i++)
-			if (::_wcsicmp(m_Files[m_Rows[i]].GetPath().c_str(), result->KeepPath.c_str()) == 0) {
-				row = i;
+		for (auto index : m_Order)
+			if (::_wcsicmp(m_Files[index].GetPath().c_str(), result->KeepPath.c_str()) == 0) {
+				file = index;
 				break;
 			}
 	}
-	if (row < 0 && !m_Rows.empty())
-		row = 0;
-	if (row >= 0) {
-		ShowFile(m_Rows[row]);
-		SelectRow(row);
+	if (file < 0 && !m_Order.empty())
+		file = m_Order.front();
+	if (file >= 0) {
+		ShowFile(file);
+		SelectFile(file);
 	}
 	else {
 		ClearDiff(m_Files.empty() ? L"No files" : L"No differences");
 	}
+	if (!listing.Warning.empty())
+		AtlMessageBox(GetTopLevelParent(), listing.Warning.c_str(), IDS_TITLE, MB_ICONINFORMATION);
 	return 0;
 }
 
@@ -330,7 +390,7 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		m_Error = L"Binary file";
 		file.Binary = true;
 		ClearDiff(L"(binary) " + titles[0], L"(binary) " + titles[1]);
-		RedrawFile(m_Current);
+		m_Tree.Invalidate();
 		return 0;
 	}
 
@@ -358,7 +418,7 @@ void CCompareView::UpdateFileStats() {
 	auto& file = m_Files[m_Current];
 	file.Additions = (int)info.inserted;
 	file.Deletions = (int)info.deleted;
-	RedrawFile(m_Current);
+	m_Tree.Invalidate();
 }
 
 bool CCompareView::HasFile() const {
@@ -370,115 +430,146 @@ FileEntry const* CCompareView::GetCurrentFile() const {
 }
 
 //
-// The list
+// The tree
 //
 
-void CCompareView::BuildRows() {
+void CCompareView::BuildTree() {
 	bool all = AppSettings::Get().ShowIdentical() || (m_Source && m_Source->IsSingleFile());
-	m_Rows.clear();
-	for (int i = 0; i < (int)m_Files.size(); i++)
-		if (all || m_Files[i].Status != FileStatus::Identical)
-			m_Rows.push_back(i);
-	DoSort(GetSortInfo(m_List));
-	m_List.SetItemCountEx((int)m_Rows.size(), LVSICF_NOSCROLL);
-	m_List.Invalidate();
-	SelectRow(GetCurrentRow());
-}
+	m_ShowIdentical = AppSettings::Get().ShowIdentical();
 
-void CCompareView::DoSort(SortInfo const* si) {
-	int column = si ? si->SortColumn : -1;
-	bool ascending = si ? si->SortAscending : true;
-	auto compare = [&](int ia, int ib) {
-		auto& a = m_Files[ia];
-		auto& b = m_Files[ib];
-		int c = 0;
-		switch (static_cast<Column>(column)) {
-			case Column::Name: c = CompareText(NamePart(a.GetPath()), NamePart(b.GetPath())); break;
-			case Column::Status: c = (int)a.Status - (int)b.Status; break;
-			case Column::Changes:
-			{
-				auto changes = [](FileEntry const& f) { return f.Additions < 0 ? -1 : f.Additions + f.Deletions; };
-				c = changes(a) - changes(b);
+	// the folders of the shown files
+	FolderNode root;
+	for (int i = 0; i < (int)m_Files.size(); i++) {
+		if (!all && m_Files[i].Status == FileStatus::Identical)
+			continue;
+		auto const& path = m_Files[i].GetPath();
+		auto node = &root;
+		size_t start = 0;
+		for (;;) {
+			auto slash = path.find_first_of(L"\\/", start);
+			if (slash == std::wstring::npos)
 				break;
+			auto& sub = node->Folders[path.substr(start, slash - start)];
+			if (!sub)
+				sub = std::make_unique<FolderNode>();
+			node = sub.get();
+			start = slash + 1;
+		}
+		node->Files.push_back(i);
+	}
+	// the source's separator, for the compacted folder names
+	wchar_t separator = std::any_of(m_Files.begin(), m_Files.end(), [](auto& file) {
+		return file.GetPath().find(L'/') != std::wstring::npos;
+		}) ? L'/' : L'\\';
+
+	m_Tree.BeginUpdate();
+	m_Tree.DeleteAllItems();
+	m_Folders.clear();
+	m_Items.assign(m_Files.size(), nullptr);
+	auto emit = [&](auto& self, FolderNode const& node, HTLITEM parent) -> void {
+		for (auto& [name, sub] : node.Folders) {
+			// a chain of folders with nothing else in them is one item: src\util
+			auto folder = sub.get();
+			auto label = name;
+			while (folder->Files.empty() && folder->Folders.size() == 1) {
+				auto& [childName, child] = *folder->Folders.begin();
+				label += separator + childName;
+				folder = child.get();
 			}
-			default: break;
+			auto item = m_Tree.InsertItem(parent, TLV_LAST, LPSTR_TEXTCALLBACK, -1, FolderData(m_Folders.size()));
+			m_Folders.push_back(std::move(label));
+			self(self, *folder, item);
 		}
-		if (c == 0)
-			c = CompareByPath(a, b);
-		return ascending ? c < 0 : c > 0;
+		for (auto index : node.Files)
+			m_Items[index] = m_Tree.InsertItem(parent, TLV_LAST, LPSTR_TEXTCALLBACK, -1, index);
 		};
-	std::stable_sort(m_Rows.begin(), m_Rows.end(), compare);
+	emit(emit, root, TLV_ROOT);
+	m_Tree.EndUpdate();
 
-	// a column was clicked: the file shown stays selected
-	if (si) {
-		SelectRow(GetCurrentRow());
-		m_List.Invalidate();
-	}
+	SortTree();
+	SelectFile(m_Current);
 }
 
-CString CCompareView::GetColumnText(HWND, int row, int col) const {
-	if (row < 0 || row >= (int)m_Rows.size())
-		return L"";
-	auto& file = m_Files[m_Rows[row]];
-	switch (static_cast<Column>(col)) {
-		case Column::Name: return CString(NamePart(file.GetPath()).data(), (int)NamePart(file.GetPath()).size());
-		case Column::Folder:
-		{
-			auto folder = FolderPart(file.GetPath());
-			return CString(folder.data(), (int)folder.size());
-		}
-		case Column::Status:
-			if (file.Status == FileStatus::Renamed)
-				return CString(L"Renamed from ") + NamePart(file.OldPath).data();
-			return StatusName(file.Status);
+void CCompareView::SortTree() {
+	m_Tree.SortChildren(TLV_ROOT, CompareTreeItems, reinterpret_cast<LPARAM>(this), true);
+	UpdateOrder();
+	m_Tree.Invalidate();
+}
+
+int CALLBACK CCompareView::CompareTreeItems(HTLITEM a, HTLITEM b, LPARAM view) {
+	auto self = reinterpret_cast<CCompareView*>(view);
+	return self->CompareItems(self->m_Tree.GetItemData(a), self->m_Tree.GetItemData(b));
+}
+
+int CCompareView::CompareItems(LPARAM a, LPARAM b) const {
+	// folders first, by name (whatever the sort column)
+	if ((a < 0) != (b < 0))
+		return a < 0 ? -1 : 1;
+	if (a < 0)
+		return CompareText(m_Folders[-1 - a], m_Folders[-1 - b]);
+
+	auto& fa = m_Files[a];
+	auto& fb = m_Files[b];
+	int c = 0;
+	switch (static_cast<Column>(m_Tree.GetSortColumn())) {
+		case Column::Status: c = (int)fa.Status - (int)fb.Status; break;
 		case Column::Changes:
-			if (file.Binary)
-				return L"Binary";
-			if (file.Additions < 0)
-				return L"";
-			return std::format(L"+{} -{}", file.Additions, file.Deletions).c_str();
+		{
+			auto changes = [](FileEntry const& f) { return f.Additions < 0 ? -1 : f.Additions + f.Deletions; };
+			c = changes(fa) - changes(fb);
+			break;
+		}
+		default: break;
 	}
-	return L"";
+	if (c == 0)
+		c = CompareText(NamePart(fa.GetPath()), NamePart(fb.GetPath()));
+	return m_Tree.GetSortDirection() < 0 ? -c : c;
 }
 
-void CCompareView::SelectRow(int row) {
-	if (row < 0) {
-		m_List.SetItemState(-1, 0, LVIS_SELECTED);
+void CCompareView::UpdateOrder() {
+	// the files depth first, as the tree shows them (expanded or not)
+	m_Order.clear();
+	auto walk = [&](auto& self, HTLITEM parent) -> void {
+		for (auto item = parent ? m_Tree.GetChildItem(parent) : m_Tree.GetRootItem(); item; item = m_Tree.GetNextSiblingItem(item)) {
+			auto data = m_Tree.GetItemData(item);
+			if (data >= 0)
+				m_Order.push_back((int)data);
+			else
+				self(self, item);
+		}
+		};
+	walk(walk, TLV_ROOT);
+}
+
+void CCompareView::SelectFile(int index) {
+	if (index < 0 || index >= (int)m_Items.size() || !m_Items[index]) {
+		m_Tree.DeselectAll();
 		return;
 	}
-	m_List.SetItemState(row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-	m_List.EnsureVisible(row, FALSE);
+	m_Tree.SelectItem(m_Items[index]);
 }
 
 int CCompareView::GetCurrentRow() const {
-	auto it = std::find(m_Rows.begin(), m_Rows.end(), m_Current);
-	return it == m_Rows.end() ? -1 : (int)(it - m_Rows.begin());
-}
-
-void CCompareView::RedrawFile(int index) {
-	auto it = std::find(m_Rows.begin(), m_Rows.end(), index);
-	if (it != m_Rows.end()) {
-		int row = (int)(it - m_Rows.begin());
-		m_List.RedrawItems(row, row);
-	}
+	auto it = std::find(m_Order.begin(), m_Order.end(), m_Current);
+	return it == m_Order.end() ? -1 : (int)(it - m_Order.begin());
 }
 
 bool CCompareView::CanNextFile(bool forward) const {
-	if (m_Scanning || m_Rows.empty())
+	if (m_Scanning || m_Order.empty())
 		return false;
 	int row = GetCurrentRow();
 	if (row < 0)
 		return true;
-	return forward ? row + 1 < (int)m_Rows.size() : row > 0;
+	return forward ? row + 1 < (int)m_Order.size() : row > 0;
 }
 
 bool CCompareView::NextFile(bool forward) {
 	if (!CanNextFile(forward))
 		return false;
 	int row = GetCurrentRow();
-	row = row < 0 ? (forward ? 0 : (int)m_Rows.size() - 1) : row + (forward ? 1 : -1);
-	ShowFile(m_Rows[row]);
-	SelectRow(row);
+	row = row < 0 ? (forward ? 0 : (int)m_Order.size() - 1) : row + (forward ? 1 : -1);
+	ShowFile(m_Order[row]);
+	SelectFile(m_Order[row]);
 	return true;
 }
 
@@ -501,11 +592,14 @@ void CCompareView::ApplySettings() {
 	m_Diff.SetTabSize(settings.TabSize());
 	// the options change the counts
 	UpdateFileStats();
-	if (!m_Files.empty() && !m_Scanning)
-		BuildRows();
+	// rebuilt only when the files shown change (it forgets what was collapsed)
+	if (settings.ShowIdentical() != m_ShowIdentical && !m_Scanning)
+		BuildTree();
 }
 
 std::wstring CCompareView::GetTitle() const {
+	if (!m_Title.empty())
+		return m_Title;
 	return m_Source ? m_Source->GetTitle() : L"";
 }
 
@@ -516,15 +610,16 @@ void CCompareView::GetStatusTexts(std::wstring (&texts)[StatusCount]) const {
 		return;
 	bool single = m_Source->IsSingleFile();
 	auto file = GetCurrentFile();
+	auto description = m_Description.empty() ? m_Source->GetDescription() : m_Description;
 
-	texts[StatusDescription] = !single && file ? file->GetPath() + L"  \u2014  " + m_Source->GetDescription() : m_Source->GetDescription();
+	texts[StatusDescription] = !single && file ? file->GetPath() + L"  —  " + description : description;
 
 	if (m_Scanning) {
-		texts[StatusFile] = std::format(L"Scanning: {} files", m_Progress ? m_Progress->load() : 0);
+		texts[StatusFile] = std::format(L"Listing: {} files", m_Progress ? m_Progress->load() : 0);
 	}
 	else if (!single) {
 		int row = GetCurrentRow();
-		auto count = m_Rows.size();
+		auto count = m_Order.size();
 		texts[StatusFile] = row >= 0 ? std::format(L"File {} of {}", row + 1, count) : std::format(L"{} file{}", count, count == 1 ? L"" : L"s");
 	}
 

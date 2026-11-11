@@ -15,7 +15,7 @@ public:
 	std::wstring GetDisplayPath(FileEntry const& file, bool right) const override;
 	std::wstring GetPatchPath(FileEntry const& file, bool right) const override;
 	std::shared_ptr<IDiffSource> Swapped() const override;
-	bool Enumerate(std::vector<FileEntry>& files, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
+	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override;
 
 private:
@@ -38,7 +38,7 @@ public:
 	std::wstring GetDisplayPath(FileEntry const& file, bool right) const override;
 	std::wstring GetPatchPath(FileEntry const& file, bool right) const override;
 	std::shared_ptr<IDiffSource> Swapped() const override;
-	bool Enumerate(std::vector<FileEntry>& files, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
+	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override;
 
 private:

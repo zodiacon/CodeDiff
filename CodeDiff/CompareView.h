@@ -2,16 +2,14 @@
 
 #include "DiffSource.h"
 #include "BackgroundWorker.h"
-#include <VirtualListView.h>
+#include <TreeListView.h>
 #include <CustomSplitterWindow.h>
 
-// A tab: one comparison (an IDiffSource). The files that differ in a list on the left (hidden for a single file), the
-// selected one's diff on the right. Listing the files and reading a file's sides run on the tab's worker thread, the
-// results posted back; a newer request makes older results moot (m_Request). The frame's commands act on the active
-// view, and the status bar shows what it says (GetStatusTexts).
-class CCompareView :
-	public CWindowImpl<CCompareView>,
-	public CVirtualListView<CCompareView> {
+// A tab: one comparison (an IDiffSource). The files that differ in a tree on the left, by folder (hidden for a single
+// file), the selected one's diff on the right. Listing the files and reading a file's sides run on the tab's worker
+// thread, the results posted back; a newer request makes older results moot (m_Request). The frame's commands act on
+// the active view, and the status bar shows what it says (GetStatusTexts).
+class CCompareView : public CWindowImpl<CCompareView> {
 public:
 	DECLARE_WND_CLASS_EX(L"CodeDiff_CompareView", 0, -1)
 
@@ -23,7 +21,7 @@ public:
 	bool Swap();	// false if the source can't be turned around
 	// the options in AppSettings (layout, ignoring whitespace or case, context, line numbers, tab size, identical files)
 	void ApplySettings();
-	bool NextFile(bool forward);	// false if there's none that way
+	bool NextFile(bool forward);	// in the tree's order; false if there's none that way
 	bool CanNextFile(bool forward) const;
 
 	CDiffViewCtrl& Diff() {
@@ -39,15 +37,6 @@ public:
 	std::wstring GetPatchName() const;	// a file name for the unified diff
 	ATL::CString GetUnifiedDiff() const;	// the file shown
 
-	// CVirtualListView
-	CString GetColumnText(HWND, int row, int col) const;
-	void DoSort(SortInfo const* si);
-	int GetSaveColumnRange(HWND, int&) const {
-		return -1;	// DoSort keeps the selection
-	}
-	void OnStateChanged(HWND, int from, int to, UINT oldState, UINT newState);
-	bool OnDoubleClickList(HWND, int row, int col, POINT const& pt);
-
 	BEGIN_MSG_MAP(CCompareView)
 		MESSAGE_HANDLER(WM_CREATE, OnCreate)
 		MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
@@ -57,23 +46,26 @@ public:
 		MESSAGE_HANDLER(WM_ERASEBKGND, OnEraseBkgnd)
 		MESSAGE_HANDLER(WM_ENUMDONE, OnEnumDone)
 		MESSAGE_HANDLER(WM_LOADDONE, OnLoadDone)
+		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
 		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
-		NOTIFY_CODE_HANDLER(NM_RETURN, OnListReturn)
-		CHAIN_MSG_MAP(CVirtualListView<CCompareView>)
+		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnTreeGetDispInfo)
+		NOTIFY_CODE_HANDLER(TLVN_SELCHANGED, OnTreeSelChanged)
+		NOTIFY_CODE_HANDLER(TLVN_ACTIVATE, OnTreeActivate)
+		NOTIFY_CODE_HANDLER(TLVN_SORT, OnTreeSort)
 	END_MSG_MAP()
 
 private:
 	static constexpr UINT WM_ENUMDONE = WM_APP + 1;	// lParam: EnumResult*, the view's to delete
 	static constexpr UINT WM_LOADDONE = WM_APP + 2;	// lParam: LoadResult*
 
-	enum class Column { Name, Folder, Status, Changes, _Count };
+	enum class Column { Name, Status, Changes, _Count };
 
 	struct EnumResult {
 		int Request;
 		bool Ok;
-		std::vector<FileEntry> Files;
+		SourceListing Listing;
 		std::wstring Error;
 		std::wstring KeepPath;
 	};
@@ -97,10 +89,14 @@ private:
 	}
 	LRESULT OnEnumDone(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnLoadDone(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnThemeChanged(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnDiffContextMenu(int, LPNMHDR, BOOL&);
 	LRESULT OnDiffDone(int, LPNMHDR, BOOL&);
 	LRESULT OnCustomDraw(int, LPNMHDR, BOOL&);
-	LRESULT OnListReturn(int, LPNMHDR, BOOL&);
+	LRESULT OnTreeGetDispInfo(int, LPNMHDR, BOOL&);
+	LRESULT OnTreeSelChanged(int, LPNMHDR, BOOL&);
+	LRESULT OnTreeActivate(int, LPNMHDR, BOOL&);
+	LRESULT OnTreeSort(int, LPNMHDR, BOOL&);
 
 	// a result to the window; deleted if it's gone
 	template<typename T>
@@ -113,20 +109,29 @@ private:
 	void ShowFile(int index);			// into m_Files; reads it on the worker thread
 	void ClearDiff(std::wstring const& leftTitle = L"", std::wstring const& rightTitle = L"");
 	void UpdateFileStats();				// the file shown's +/- from the diff
-	void BuildRows();					// m_Rows from m_Files: the ones shown, sorted
-	void SelectRow(int row);			// in the list, without loading
-	int GetCurrentRow() const;			// m_Current's row, -1 if it isn't shown
-	void RedrawFile(int index);
+	void BuildTree();					// the tree from m_Files: the ones shown, by folder
+	void SortTree();					// by the sort column, folders first; then m_Order
+	void UpdateOrder();					// m_Order from the tree
+	void SelectFile(int index);			// in the tree, without loading
+	int GetCurrentRow() const;			// m_Current's place in m_Order, -1 if it isn't shown
+	void UpdateTreeColors();
+	// LPARAM of a tree item: a file's index into m_Files, or a folder's (into m_Folders) as -1 - index
+	int CompareItems(LPARAM a, LPARAM b) const;
+	static int CALLBACK CompareTreeItems(HTLITEM a, HTLITEM b, LPARAM view);
 
 	CCustomSplitterWindow m_Splitter;
-	CListViewCtrl m_List;
+	CTreeListViewCtrl m_Tree;
 	CDiffViewCtrl m_Diff;
 	HWND m_LastFocus{ nullptr };		// when the tab was hidden, to give it back
 	bool m_SplitterSet{ false };		// the list's width, once the view has a size
+	bool m_ShowIdentical{ false };		// as the tree was built
 
 	std::shared_ptr<IDiffSource> m_Source;
+	std::wstring m_Title, m_Description;	// from the listing (a pull request's), else the source's
 	std::vector<FileEntry> m_Files;		// all of them, as the source listed them
-	std::vector<int> m_Rows;			// into m_Files: the list's rows, in its order
+	std::vector<std::wstring> m_Folders;	// the folder items' names (compacted: src\util)
+	std::vector<HTLITEM> m_Items;		// m_Files' items, nullptr for the ones not shown
+	std::vector<int> m_Order;			// into m_Files: the shown files in the tree's order
 	int m_Current{ -1 };				// into m_Files: the file shown or being read
 	TextEncoding m_Encodings[2]{};		// the shown file's sides
 	std::wstring m_Error;				// why the file shown isn't
@@ -134,5 +139,5 @@ private:
 	std::unique_ptr<BackgroundWorker> m_Worker;
 	int m_Request{ 0 };					// the latest request: older results are dropped
 	bool m_Scanning{ false }, m_Loading{ false };
-	std::shared_ptr<std::atomic<int>> m_Progress;	// files looked at while scanning
+	std::shared_ptr<std::atomic<int>> m_Progress;	// files looked at while listing
 };

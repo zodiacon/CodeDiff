@@ -57,6 +57,7 @@ BEGIN
     BEGIN
         MENUITEM "&Compare Files...\tCtrl+O",   ID_FILE_COMPARE
         MENUITEM "Compare &Folders...\tCtrl+Shift+O", ID_FILE_COMPAREFOLDERS
+        MENUITEM "Open from &GitHub...\tCtrl+G", ID_FILE_OPENGITHUB
         MENUITEM "&Reload\tF5",                 ID_FILE_RELOAD
         MENUITEM SEPARATOR
         MENUITEM "Save &Patch As...\tCtrl+S",   ID_FILE_SAVEPATCH
@@ -98,6 +99,8 @@ BEGIN
     POPUP "&Options"
     BEGIN
         MENUITEM "&Dark Mode",                  ID_OPTIONS_DARKMODE
+        MENUITEM SEPARATOR
+        MENUITEM "&GitHub...",                  ID_OPTIONS_GITHUB
     END
     POPUP "&Window"
     BEGIN
@@ -163,6 +166,38 @@ BEGIN
     GROUPBOX        "",IDC_STATIC,7,7,115,88
 END
 
+IDD_OPENGITHUB DIALOGEX 0, 0, 360, 92
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Open from GitHub"
+FONT 9, "Segoe UI", 400, 0, 0x0
+BEGIN
+    LTEXT           "Pull request, commit or compare &link:",IDC_STATIC,7,7,300,8
+    EDITTEXT        IDC_URL,7,18,346,14,ES_AUTOHSCROLL
+    LTEXT           "",IDC_URL_INFO,7,36,346,8
+    LTEXT           "Short forms too: owner/repo#123 (a pull request), owner/repo@sha (a commit).",IDC_STATIC,7,50,346,8
+    DEFPUSHBUTTON   "Open",IDOK,249,71,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,303,71,50,14
+END
+
+IDD_GITHUBSETTINGS DIALOGEX 0, 0, 330, 150
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "GitHub"
+FONT 9, "Segoe UI", 400, 0, 0x0
+BEGIN
+    LTEXT           "&API URL (github.com):",IDC_STATIC,7,9,80,8
+    EDITTEXT        IDC_APIURL,90,7,233,14,ES_AUTOHSCROLL
+    LTEXT           "GitHub Enterprise Server: links to another host use https://<host>/api/v3.",IDC_STATIC,90,24,233,16
+    GROUPBOX        "Token",IDC_STATIC,7,44,316,80
+    LTEXT           "&Host:",IDC_STATIC,15,58,70,8
+    EDITTEXT        IDC_HOST,90,56,225,14,ES_AUTOHSCROLL
+    LTEXT           "&New token:",IDC_STATIC,15,77,70,8
+    EDITTEXT        IDC_TOKEN,90,75,225,14,ES_AUTOHSCROLL | ES_PASSWORD
+    LTEXT           "",IDC_TOKENSTATUS,15,94,220,24
+    PUSHBUTTON      "&Remove Saved Token",IDC_REMOVETOKEN,240,96,75,14
+    DEFPUSHBUTTON   "OK",IDOK,219,129,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,273,129,50,14
+END
+
 IDD_COMPAREFILES DIALOGEX 0, 0, 340, 98
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Compare Files"
@@ -189,6 +224,7 @@ IDR_MAINFRAME ACCELERATORS
 BEGIN
     "O",            ID_FILE_COMPARE,        VIRTKEY, CONTROL
     "O",            ID_FILE_COMPAREFOLDERS, VIRTKEY, SHIFT, CONTROL
+    "G",            ID_FILE_OPENGITHUB,     VIRTKEY, CONTROL
     "S",            ID_FILE_SAVEPATCH,      VIRTKEY, CONTROL
     VK_F5,          ID_FILE_RELOAD,         VIRTKEY
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
@@ -275,6 +311,8 @@ BEGIN
     ID_VIEW_EXPANDALL       "Open every fold of unchanged lines\nExpand All"
     ID_OPTIONS_DARKMODE     "Switch between dark and light mode\nDark Mode"
     ID_FILE_COMPAREFOLDERS  "Compare two folders, file by file\nCompare Folders (Ctrl+Shift+O)"
+    ID_FILE_OPENGITHUB      "Open a GitHub pull request, commit or comparison\nOpen from GitHub (Ctrl+G)"
+    ID_OPTIONS_GITHUB       "The GitHub API's URL and token\nGitHub Settings"
     ID_VIEW_NEXTFILE        "Show the next file in the list\nNext File (F8)"
     ID_VIEW_PREVFILE        "Show the previous file in the list\nPrevious File (Shift+F8)"
     ID_VIEW_SHOWIDENTICAL   "List the files that are the same on both sides too\nShow Identical Files"
@@ -285,7 +323,8 @@ BEGIN
     ID_PANE_CHANGE          "Change 0000 of 0000"
     ID_PANE_LINES           "+000000 -000000"
     ID_PANE_ENCODING        "UTF-16 LE -> UTF-16 LE"
-    ID_PANE_FILE            "Scanning: 000000 files"
+    ID_PANE_FILE            "Listing: 000000 files"
+    ID_PANE_RATE            "GitHub: 00000/00000"
 END
 
 STRINGTABLE

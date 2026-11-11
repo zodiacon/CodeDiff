@@ -9,11 +9,15 @@
 #include "CompareView.h"
 #include "CompareFilesDlg.h"
 #include "LocalSources.h"
+#include "GitHubSource.h"
+#include "GitHubClient.h"
+#include "GitHubDlgs.h"
 #include <ClipboardHelper.h>
 
 namespace {
 	const ToolBarButtonInfo s_ToolBarButtons[] = {
 		{ ID_FILE_COMPARE, IDI_OPEN },
+		{ ID_FILE_OPENGITHUB, IDI_GITHUB },
 		{ ID_FILE_RELOAD, IDI_REFRESH },
 		{ ID_FILE_SAVEPATCH, IDI_SAVE },
 		{ 0 },
@@ -27,10 +31,10 @@ namespace {
 	};
 	const int ToolBarIconSize = 24;	// at 96 DPI
 
-	int s_Panes[] = { ID_DEFAULT_PANE, ID_PANE_FILE, ID_PANE_CHANGE, ID_PANE_LINES, ID_PANE_ENCODING };
-	// the view's text for each pane
+	int s_Panes[] = { ID_DEFAULT_PANE, ID_PANE_FILE, ID_PANE_CHANGE, ID_PANE_LINES, ID_PANE_ENCODING, ID_PANE_RATE };
+	// the view's text for each pane; -1: the frame's (the GitHub rate limit)
 	const int s_PaneTexts[] = { CCompareView::StatusDescription, CCompareView::StatusFile, CCompareView::StatusChange,
-		CCompareView::StatusLines, CCompareView::StatusEncoding };
+		CCompareView::StatusLines, CCompareView::StatusEncoding, -1 };
 	static_assert(_countof(s_Panes) == _countof(s_PaneTexts));
 
 	// the commands that need a comparison to act on
@@ -131,6 +135,7 @@ void CMainFrame::InitStatusBar() {
 void CMainFrame::InitMenu(HMENU hMenu) {
 	const MenuItemData commands[] = {
 		{ ID_FILE_COMPARE, IDI_OPEN },
+		{ ID_FILE_OPENGITHUB, IDI_GITHUB },
 		{ ID_FILE_RELOAD, IDI_REFRESH },
 		{ ID_FILE_SAVEPATCH, IDI_SAVE },
 		{ ID_EDIT_COPY, IDI_COPY },
@@ -212,12 +217,21 @@ void CMainFrame::UpdateStatus() {
 	if (auto view = GetActiveView()) {
 		view->GetStatusTexts(texts);
 		title = view->GetTitle() + L" - CodeDiff";
+		// a listing can name the comparison (a pull request's number)
+		int page = m_Tabs.GetActivePage();
+		auto tab = view->GetTitle();
+		if (auto current = m_Tabs.GetPageTitle(page); !current || tab != current)
+			m_Tabs.SetPageTitle(page, tab.c_str());
 	}
 	else {
 		texts[CCompareView::StatusDescription] = L"Ready";
 	}
+	// what GitHub said last of the rate limit
+	std::wstring rate;
+	if (auto limit = GitHubClient::GetRateLimit(); limit.Remaining >= 0)
+		rate = std::format(L"GitHub: {}/{}", limit.Remaining, limit.Limit);
 	for (int i = 0; i < _countof(s_Panes); i++) {
-		auto& text = texts[s_PaneTexts[i]];
+		auto& text = s_PaneTexts[i] < 0 ? rate : texts[s_PaneTexts[i]];
 		if (text != m_StatusTexts[i]) {
 			m_StatusTexts[i] = text;
 			m_StatusBar.SetPaneText(s_Panes[i], text.c_str());
@@ -251,6 +265,10 @@ bool CMainFrame::CompareFiles(std::wstring const& left, std::wstring const& righ
 		}
 	}
 	return Compare(std::make_shared<LocalFilePairSource>(left, right));
+}
+
+bool CMainFrame::OpenGitHub(GitHubTarget const& target) {
+	return Compare(std::make_shared<GitHubSource>(target, AppSettings::Get().GitHubApiUrl()));
 }
 
 bool CMainFrame::CompareFolders(std::wstring const& left, std::wstring const& right) {
@@ -290,7 +308,12 @@ void CMainFrame::ProcessCommandLine(PCWSTR) {
 			CompareFiles(args[1], args[2]);
 	}
 	else if (count == 2) {
-		ShowCompareDialog(::PathIsDirectoryW(args[1]) != FALSE, args[1]);
+		// a GitHub link, or a file or folder (the other is asked for)
+		auto target = ::PathFileExistsW(args[1]) ? std::nullopt : GitHubUrl::Parse(args[1]);
+		if (target)
+			OpenGitHub(*target);
+		else
+			ShowCompareDialog(::PathIsDirectoryW(args[1]) != FALSE, args[1]);
 	}
 	::LocalFree(args);
 }
@@ -349,6 +372,24 @@ LRESULT CMainFrame::OnFileCompare(WORD, WORD, HWND, BOOL&) {
 				paths[side] = view->GetSource()->GetDisplayPath(*file, side);
 	}
 	ShowCompareDialog(false, paths[0], paths[1]);
+	return 0;
+}
+
+LRESULT CMainFrame::OnFileOpenGitHub(WORD, WORD, HWND, BOOL&) {
+	auto& settings = AppSettings::Get();
+	COpenGitHubDlg dlg;
+	dlg.Url = settings.LastGitHubUrl();
+	if (dlg.DoModal(m_hWnd) != IDOK)
+		return 0;
+	settings.LastGitHubUrl(dlg.Url);
+	settings.Save();
+	OpenGitHub(dlg.Target);
+	return 0;
+}
+
+LRESULT CMainFrame::OnOptionsGitHub(WORD, WORD, HWND, BOOL&) {
+	CGitHubSettingsDlg dlg;
+	dlg.DoModal(m_hWnd);
 	return 0;
 }
 
