@@ -1,22 +1,57 @@
 //{{NO_DEPENDENCIES}}
 // Microsoft Visual C++ generated include file.
-// Used by CodeDiff.RC
+// Used by CodeDiff.rc
 //
-
-
-#define IDD_ABOUTBOX				100
-#define IDR_MAINFRAME				128
-//#define IDR_CODEDIFFTYPE	129
-#define ID_WINDOW_CLOSE				32772
-#define ID_WINDOW_CLOSE_ALL			32773
+#define IDD_ABOUTBOX                    100
+#define IDR_MAINFRAME                   128
+#define IDR_CONTEXT                     129
+#define IDD_COMPAREFILES                130
+#define IDS_TITLE                       131
+#define IDI_OPEN                        201
+#define IDI_SAVE                        202
+#define IDI_COPY                        203
+#define IDI_REFRESH                     204
+#define IDI_NEXT                        205
+#define IDI_PREV                        206
+#define IDI_UNIFIED                     207
+#define IDI_WHITESPACE                  208
+#define IDI_GITHUB                      209
+#define IDC_LEFT                        1000
+#define IDC_RIGHT                       1001
+#define IDC_BROWSE_LEFT                 1002
+#define IDC_BROWSE_RIGHT                1003
+#define IDC_SWAP                        1004
+#define ID_WINDOW_CLOSE                 32772
+#define ID_WINDOW_CLOSE_ALL             32773
+#define ID_FILE_COMPARE                 32800
+#define ID_FILE_RELOAD                  32801
+#define ID_FILE_SAVEPATCH               32802
+#define ID_EDIT_COPYDIFF                32803
+#define ID_VIEW_SIDEBYSIDE              32804
+#define ID_VIEW_UNIFIED                 32805
+#define ID_VIEW_IGNOREWHITESPACE        32806
+#define ID_VIEW_IGNORECASE              32807
+#define ID_VIEW_LINENUMBERS             32808
+#define ID_CONTEXT_3                    32809
+#define ID_CONTEXT_10                   32810
+#define ID_CONTEXT_ALL                  32811
+#define ID_VIEW_NEXTCHANGE              32812
+#define ID_VIEW_PREVCHANGE              32813
+#define ID_VIEW_SWAP                    32814
+#define ID_VIEW_EXPANDALL               32815
+#define ID_OPTIONS_DARKMODE             32816
+#define ID_VIEW_TOGGLELAYOUT            32817
+#define ID_PANE_CHANGE                  32900
+#define ID_PANE_LINES                   32901
+#define ID_PANE_ENCODING                32902
 
 // Next default values for new objects
-// 
+//
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE	201
-#define _APS_NEXT_CONTROL_VALUE		1000
-#define _APS_NEXT_SYMED_VALUE		101
-#define _APS_NEXT_COMMAND_VALUE		32775
+#define _APS_NEXT_RESOURCE_VALUE        210
+#define _APS_NEXT_COMMAND_VALUE         32818
+#define _APS_NEXT_CONTROL_VALUE         1005
+#define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

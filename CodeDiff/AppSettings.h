@@ -1,0 +1,35 @@
+#pragma once
+
+#include <Settings.h>
+
+// the app's settings, in HKCU\Software\ScorpioSoftware\CodeDiff (loaded in wWinMain, saved as they change)
+struct AppSettings : Settings {
+	BEGIN_SETTINGS(AppSettings)
+		SETTING(DarkMode, 0, SettingType::Bool);
+		SETTING(ToolBar, 1, SettingType::Bool);
+		SETTING(StatusBar, 1, SettingType::Bool);
+		// the comparison views' options, the same for every tab
+		SETTING(Unified, 0, SettingType::Bool);				// DFVL_UNIFIED, else side by side
+		SETTING(IgnoreWhitespace, 0, SettingType::Bool);	// DFVF_IGNORESPACECHANGE
+		SETTING(IgnoreCase, 0, SettingType::Bool);			// DFVF_IGNORECASE
+		SETTING(ContextLines, 3, SettingType::Int32);		// DFV_ALLCONTEXT (-1): every unchanged line
+		SETTING(LineNumbers, 1, SettingType::Bool);
+		SETTING(TabSize, 4, SettingType::Int32);
+		// GitHub: the REST API's root, for GitHub Enterprise Server: https://<host>/api/v3
+		SETTING_STRING(GitHubApiUrl, L"https://api.github.com");
+	END_SETTINGS
+
+	DEF_SETTING(DarkMode, bool)
+	DEF_SETTING(ToolBar, bool)
+	DEF_SETTING(StatusBar, bool)
+	DEF_SETTING(Unified, bool)
+	DEF_SETTING(IgnoreWhitespace, bool)
+	DEF_SETTING(IgnoreCase, bool)
+	DEF_SETTING(ContextLines, int)
+	DEF_SETTING(LineNumbers, bool)
+	DEF_SETTING(TabSize, int)
+	DEF_SETTING_STRING(GitHubApiUrl)
+
+	static constexpr PCWSTR RegistryPath = L"Software\\ScorpioSoftware\\CodeDiff";
+	static constexpr PCWSTR MainWindowPlacement = L"MainWindowPlacement";
+};

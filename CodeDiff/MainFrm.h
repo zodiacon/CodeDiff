@@ -5,50 +5,106 @@
 #pragma once
 
 #include "resource.h"
+#include <NativeCustomTabView.h>
 
-class CMainFrame : 
-	public CFrameWindowImpl<CMainFrame>, 
-	public CUpdateUI<CMainFrame>,
-	public CMessageFilter, public CIdleHandler
-{
+class CCompareView;
+
+// a tab for each comparison, with close buttons; a page's data is its CCompareView
+class CMainTabView : public CNativeCustomTabViewImpl<CMainTabView> {
 public:
-	DECLARE_FRAME_WND_CLASS(NULL, IDR_MAINFRAME)
+	DECLARE_WND_CLASS_EX(L"CodeDiff_TabView", 0, COLOR_APPWORKSPACE)
+};
 
-	CTabView m_view;
+class CMainFrame :
+	public CFrameWindowImpl<CMainFrame>,
+	public CAutoUpdateUI<CMainFrame>,
+	public CMessageFilter,
+	public CIdleHandler {
+public:
+	DECLARE_FRAME_WND_CLASS(L"CodeDiffFrame", IDR_MAINFRAME)
 
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-	virtual BOOL OnIdle();
+	BOOL PreTranslateMessage(MSG* pMsg) override;
+	BOOL OnIdle() override;
 
-	BEGIN_UPDATE_UI_MAP(CMainFrame)
-		UPDATE_ELEMENT(ID_VIEW_STATUS_BAR, UPDUI_MENUPOPUP)
-	END_UPDATE_UI_MAP()
+	// a new tab comparing the files; false (after telling the user why) if they can't be read
+	bool CompareFiles(std::wstring const& left, std::wstring const& right);
+	// the command line: two files, or none
+	void ProcessCommandLine(PCWSTR cmdLine);
 
 	BEGIN_MSG_MAP(CMainFrame)
 		MESSAGE_HANDLER(WM_CREATE, OnCreate)
 		MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
+		MESSAGE_HANDLER(WM_DROPFILES, OnDropFiles)
+		MESSAGE_HANDLER(WM_DPICHANGED, OnDpiChanged)
+		NOTIFY_CODE_HANDLER(TBVN_PAGEACTIVATED, OnPageActivated)
 		COMMAND_ID_HANDLER(ID_APP_EXIT, OnFileExit)
-		COMMAND_ID_HANDLER(ID_FILE_NEW, OnFileNew)
+		COMMAND_ID_HANDLER(ID_FILE_COMPARE, OnFileCompare)
+		COMMAND_ID_HANDLER(ID_FILE_RELOAD, OnFileReload)
+		COMMAND_ID_HANDLER(ID_FILE_SAVEPATCH, OnFileSavePatch)
+		COMMAND_ID_HANDLER(ID_EDIT_COPY, OnEditCopy)
+		COMMAND_ID_HANDLER(ID_EDIT_COPYDIFF, OnEditCopyDiff)
+		COMMAND_ID_HANDLER(ID_VIEW_SIDEBYSIDE, OnViewLayout)
+		COMMAND_ID_HANDLER(ID_VIEW_UNIFIED, OnViewLayout)
+		COMMAND_ID_HANDLER(ID_VIEW_TOGGLELAYOUT, OnViewLayout)
+		COMMAND_ID_HANDLER(ID_VIEW_IGNOREWHITESPACE, OnViewOption)
+		COMMAND_ID_HANDLER(ID_VIEW_IGNORECASE, OnViewOption)
+		COMMAND_ID_HANDLER(ID_VIEW_LINENUMBERS, OnViewOption)
+		COMMAND_RANGE_HANDLER(ID_CONTEXT_3, ID_CONTEXT_ALL, OnViewContext)
+		COMMAND_ID_HANDLER(ID_VIEW_EXPANDALL, OnViewExpandAll)
+		COMMAND_ID_HANDLER(ID_VIEW_NEXTCHANGE, OnViewNextChange)
+		COMMAND_ID_HANDLER(ID_VIEW_PREVCHANGE, OnViewNextChange)
+		COMMAND_ID_HANDLER(ID_VIEW_SWAP, OnViewSwap)
+		COMMAND_ID_HANDLER(ID_VIEW_TOOLBAR, OnViewToolBar)
 		COMMAND_ID_HANDLER(ID_VIEW_STATUS_BAR, OnViewStatusBar)
+		COMMAND_ID_HANDLER(ID_OPTIONS_DARKMODE, OnDarkMode)
 		COMMAND_ID_HANDLER(ID_APP_ABOUT, OnAppAbout)
 		COMMAND_ID_HANDLER(ID_WINDOW_CLOSE, OnWindowClose)
 		COMMAND_ID_HANDLER(ID_WINDOW_CLOSE_ALL, OnWindowCloseAll)
-		COMMAND_RANGE_HANDLER(ID_WINDOW_TABFIRST, ID_WINDOW_TABLAST, OnWindowActivate)
-		CHAIN_MSG_MAP(CUpdateUI<CMainFrame>)
+		CHAIN_MSG_MAP(CAutoUpdateUI<CMainFrame>)
 		CHAIN_MSG_MAP(CFrameWindowImpl<CMainFrame>)
 	END_MSG_MAP()
 
-// Handler prototypes (uncomment arguments if needed):
-//	LRESULT MessageHandler(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/)
-//	LRESULT CommandHandler(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/)
-//	LRESULT NotifyHandler(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/)
+private:
+	LRESULT OnCreate(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled);
+	LRESULT OnDropFiles(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnDpiChanged(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnPageActivated(int, LPNMHDR, BOOL&);
+	LRESULT OnFileExit(WORD, WORD, HWND, BOOL&);
+	LRESULT OnFileCompare(WORD, WORD, HWND, BOOL&);
+	LRESULT OnFileReload(WORD, WORD, HWND, BOOL&);
+	LRESULT OnFileSavePatch(WORD, WORD, HWND, BOOL&);
+	LRESULT OnEditCopy(WORD, WORD, HWND, BOOL&);
+	LRESULT OnEditCopyDiff(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewLayout(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewOption(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewContext(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewExpandAll(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewNextChange(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewSwap(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewToolBar(WORD, WORD, HWND, BOOL&);
+	LRESULT OnViewStatusBar(WORD, WORD, HWND, BOOL&);
+	LRESULT OnDarkMode(WORD, WORD, HWND, BOOL&);
+	LRESULT OnAppAbout(WORD, WORD, HWND, BOOL&);
+	LRESULT OnWindowClose(WORD, WORD, HWND, BOOL&);
+	LRESULT OnWindowCloseAll(WORD, WORD, HWND, BOOL&);
 
-	LRESULT OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
-	LRESULT OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled);
-	LRESULT OnFileExit(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
-	LRESULT OnFileNew(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
-	LRESULT OnViewStatusBar(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
-	LRESULT OnAppAbout(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
-	LRESULT OnWindowClose(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
-	LRESULT OnWindowCloseAll(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
-LRESULT OnWindowActivate(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	void InitToolBar();
+	void InitStatusBar();
+	void InitMenu(HMENU hMenu);
+	void ShowToolBar(bool show);
+	void ShowStatusBar(bool show);
+	void SetDarkMode(bool dark);
+	void ApplySettingsToViews();
+	void UpdateViewChecks();
+	void UpdateStatus();
+	void ShowCompareDialog(std::wstring const& left = L"", std::wstring const& right = L"");
+	CCompareView* GetActiveView() const;
+
+	CMainTabView m_Tabs;
+	CToolBarCtrl m_ToolBar;
+	CMultiPaneStatusBarCtrl m_StatusBar;
+	// what the status bar and the title show, to set them only when they change
+	std::wstring m_StatusTexts[4];
+	std::wstring m_Title;
 };
