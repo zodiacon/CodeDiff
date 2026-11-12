@@ -21,6 +21,8 @@ public:
 	std::wstring GetPatchPath(FileEntry const& file, bool right) const override;
 	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override;
+	// the working tree's side (comparing against it): its file, there or not (a deleted file restored)
+	std::wstring GetLocalPath(FileEntry const& file, bool right) const override;
 
 	// a folder in a git work tree (git rev-parse --show-toplevel answers)
 	static bool IsRepository(std::wstring const& folder);

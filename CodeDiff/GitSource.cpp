@@ -91,6 +91,14 @@ std::wstring GitSource::GetDisplayPath(FileEntry const& file, bool right) const 
 	return std::format(L"{}  @ {}", path, ref.substr(0, 7));
 }
 
+std::wstring GitSource::GetLocalPath(FileEntry const& file, bool right) const {
+	if (!right || !m_Head.empty())
+		return {};
+	std::lock_guard lock(m_RootLock);
+	auto& path = file.HasSide(true) ? file.NewPath : file.OldPath;
+	return m_Root.empty() || path.empty() ? std::wstring() : m_Root + L"\\" + ToWindowsPath(path);
+}
+
 std::wstring GitSource::GetPatchPath(FileEntry const& file, bool right) const {
 	return right ? file.NewPath : file.OldPath;
 }

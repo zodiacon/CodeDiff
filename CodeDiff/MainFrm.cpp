@@ -21,7 +21,7 @@ namespace {
 		{ ID_FILE_COMPARE, IDI_OPEN },
 		{ ID_FILE_OPENGITHUB, IDI_GITHUB },
 		{ ID_FILE_RELOAD, IDI_REFRESH },
-		{ ID_FILE_SAVEPATCH, IDI_SAVE },
+		{ ID_FILE_SAVE, IDI_SAVE },
 		{ 0 },
 		{ ID_EDIT_COPY, IDI_COPY },
 		{ 0 },
@@ -42,7 +42,7 @@ namespace {
 	// the commands that need a comparison to act on
 	const UINT s_ViewCommands[] = {
 		ID_FILE_RELOAD, ID_FILE_SAVEPATCH, ID_EDIT_COPY, ID_EDIT_COPYDIFF, ID_VIEW_EXPANDALL,
-		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
+		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_FILE_SAVE, ID_EDIT_UNDO, ID_EDIT_MERGETORIGHT, ID_EDIT_MERGETOLEFT, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
 		ID_WINDOW_CLOSE_ALL,
 	};
 
@@ -84,6 +84,10 @@ BOOL CMainFrame::OnIdle() {
 		UIEnable(ID_VIEW_PREVCOMMENT, view->HasThreads());
 		UIEnable(ID_EDIT_ADDCOMMENT, view->CanComment());
 		UIEnable(ID_EDIT_SUBMITREVIEW, view->CanReview());
+		UIEnable(ID_FILE_SAVE, view->IsModified());
+		UIEnable(ID_EDIT_UNDO, view->CanUndo());
+		UIEnable(ID_EDIT_MERGETORIGHT, view->CanMerge(true));
+		UIEnable(ID_EDIT_MERGETOLEFT, view->CanMerge(false));
 	}
 	UpdateStatus();
 	UIUpdateToolBar();
@@ -151,7 +155,7 @@ void CMainFrame::InitMenu(HMENU hMenu) {
 		{ ID_FILE_COMPARE, IDI_OPEN },
 		{ ID_FILE_OPENGITHUB, IDI_GITHUB },
 		{ ID_FILE_RELOAD, IDI_REFRESH },
-		{ ID_FILE_SAVEPATCH, IDI_SAVE },
+		{ ID_FILE_SAVE, IDI_SAVE },
 		{ ID_EDIT_COPY, IDI_COPY },
 		{ ID_VIEW_NEXTCHANGE, IDI_NEXT },
 		{ ID_VIEW_PREVCHANGE, IDI_PREV },
@@ -478,6 +482,24 @@ LRESULT CMainFrame::OnEditAddComment(WORD, WORD, HWND, BOOL&) {
 	return 0;
 }
 
+LRESULT CMainFrame::OnFileSave(WORD, WORD, HWND, BOOL&) {
+	if (auto view = GetActiveView(); view && view->IsModified())
+		view->Save();
+	return 0;
+}
+
+LRESULT CMainFrame::OnEditUndo(WORD, WORD, HWND, BOOL&) {
+	if (auto view = GetActiveView(); !view || !view->Undo())
+		::MessageBeep(MB_OK);
+	return 0;
+}
+
+LRESULT CMainFrame::OnEditMerge(WORD, WORD id, HWND, BOOL&) {
+	if (auto view = GetActiveView(); !view || !view->Merge(id == ID_EDIT_MERGETORIGHT))
+		::MessageBeep(MB_OK);
+	return 0;
+}
+
 LRESULT CMainFrame::OnEditSubmitReview(WORD, WORD, HWND, BOOL&) {
 	if (auto view = GetActiveView(); view && view->CanReview())
 		view->SubmitReview();
@@ -487,10 +509,10 @@ LRESULT CMainFrame::OnEditSubmitReview(WORD, WORD, HWND, BOOL&) {
 }
 
 LRESULT CMainFrame::OnClose(UINT, WPARAM, LPARAM, BOOL& bHandled) {
-	// a review being written in any tab: asked first
+	// unsaved merges or a review being written in any tab: asked first
 	for (int i = 0; i < m_Tabs.GetPageCount(); i++) {
 		auto view = static_cast<CCompareView*>(m_Tabs.GetPageData(i));
-		if (view->GetPendingCount() > 0) {
+		if (view->HasUnsavedWork()) {
 			m_Tabs.SetActivePage(i);
 			if (!view->ConfirmDiscard())
 				return 0;
@@ -632,7 +654,7 @@ LRESULT CMainFrame::OnWindowClose(WORD, WORD, HWND, BOOL&) {
 LRESULT CMainFrame::OnWindowCloseAll(WORD, WORD, HWND, BOOL&) {
 	for (int i = 0; i < m_Tabs.GetPageCount(); i++) {
 		auto view = static_cast<CCompareView*>(m_Tabs.GetPageData(i));
-		if (view->GetPendingCount() > 0) {
+		if (view->HasUnsavedWork()) {
 			m_Tabs.SetActivePage(i);
 			if (!view->ConfirmDiscard())
 				return 0;

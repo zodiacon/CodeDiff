@@ -13,6 +13,7 @@
 #include "GitHubClient.h"
 #include "ProcessRunner.h"
 #include "StringHelpers.h"
+#include "LocalSources.h"
 #include <cstdio>
 
 CAppModule _Module;
@@ -194,6 +195,97 @@ TEST(TextDecoder_Binary) {
 	std::string late(9000, 'a');
 	late += '\0';
 	CHECK(!TextDecoder::Decode(late).Binary);
+}
+
+TEST(TextDecoder_EncodeRoundTrips) {
+	std::wstring text = L"h\u00E9llo\r\nw\u00F6rld \u2194";
+	for (auto encoding : { TextEncoding::Utf8, TextEncoding::Utf8Bom, TextEncoding::Utf16LE, TextEncoding::Utf16BE }) {
+		std::string bytes;
+		CHECK(TextDecoder::Encode(text, encoding, bytes));
+		auto back = TextDecoder::Decode(bytes);
+		CHECK(back.Encoding == encoding);
+		CHECK_STR(back.Text, text);
+	}
+	std::string bytes;
+	CHECK(TextDecoder::Encode(L"abc", TextEncoding::Utf8Bom, bytes) && bytes == "\xEF\xBB\xBF" "abc");
+	CHECK(TextDecoder::Encode(L"", TextEncoding::Utf16LE, bytes) && bytes == "\xFF\xFE");
+	// ANSI: what the code page holds, and false for what it doesn't (an emoji has no ANSI form)
+	CHECK(TextDecoder::Encode(L"plain", TextEncoding::Ansi, bytes) && bytes == "plain");
+	CHECK(!TextDecoder::Encode(L"x\U0001F600", TextEncoding::Ansi, bytes));
+}
+
+TEST(TextDecoder_LineBreaks) {
+	CHECK_STR(std::wstring(TextDecoder::DetectLineBreak(L"a\nb\r\nc")), L"\n");
+	CHECK_STR(std::wstring(TextDecoder::DetectLineBreak(L"a\r\nb\nc")), L"\r\n");
+	CHECK_STR(std::wstring(TextDecoder::DetectLineBreak(L"a\rb")), L"\r");
+	CHECK_STR(std::wstring(TextDecoder::DetectLineBreak(L"one line")), L"\r\n");
+	CHECK(TextDecoder::EndsWithLineBreak(L"a\n") && TextDecoder::EndsWithLineBreak(L"a\r"));
+	CHECK(!TextDecoder::EndsWithLineBreak(L"a") && !TextDecoder::EndsWithLineBreak(L""));
+	// DiffView's CR LF joined lines back to the file's breaks, and its last one
+	CHECK_STR(TextDecoder::WithLineBreaks(L"a\r\nb\r\nc", L"\n", true), L"a\nb\nc\n");
+	CHECK_STR(TextDecoder::WithLineBreaks(L"a\r\nb", L"\r\n", false), L"a\r\nb");
+	CHECK_STR(TextDecoder::WithLineBreaks(L"a\r\n\r\nb", L"\r", false), L"a\r\rb");
+	// one empty line ("\n"): DiffView's text is empty, the break is the caller's to add
+	CHECK_STR(TextDecoder::WithLineBreaks(L"", L"\n", true), L"\n");
+	CHECK_STR(TextDecoder::WithLineBreaks(L"", L"\n", false), L"");
+}
+
+TEST(TextDecoder_WriteFile) {
+	WCHAR temp[MAX_PATH];
+	::GetTempPathW(MAX_PATH, temp);
+	auto root = std::wstring(temp) + std::format(L"CodeDiffTests-{}", ::GetCurrentProcessId());
+	auto path = root + LR"(\new\folder\file.txt)";
+	CHECK(TextDecoder::GetWriteTime(path.c_str()) == 0);
+	std::wstring error;
+	// the folders are made
+	CHECK(TextDecoder::WriteFile(path.c_str(), "first", error));
+	std::string bytes;
+	CHECK(TextDecoder::ReadFile(path.c_str(), bytes, error) && bytes == "first");
+	auto written = TextDecoder::GetWriteTime(path.c_str());
+	CHECK(written != 0);
+	// replaced whole, nothing left beside it
+	CHECK(TextDecoder::WriteFile(path.c_str(), "second, longer", error));
+	CHECK(TextDecoder::ReadFile(path.c_str(), bytes, error) && bytes == "second, longer");
+	CHECK(!::PathFileExistsW((path + L".codediff-saving").c_str()));
+	// a read-only file isn't written over
+	::SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_READONLY);
+	CHECK(!TextDecoder::WriteFile(path.c_str(), "third", error));
+	CHECK(!error.empty());
+	CHECK(TextDecoder::ReadFile(path.c_str(), bytes, error) && bytes == "second, longer");
+	::SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_NORMAL);
+	::DeleteFileW(path.c_str());
+	::DeleteFileW((path + L".codediff-saving").c_str());
+	::RemoveDirectoryW((root + LR"(\new\folder)").c_str());
+	::RemoveDirectoryW((root + LR"(\new)").c_str());
+	::RemoveDirectoryW(root.c_str());
+}
+
+TEST(Sources_LocalPaths) {
+	LocalFilePairSource pair(LR"(C:\a\x.txt)", LR"(C:\b\y.txt)");
+	FileEntry any;
+	CHECK_STR(pair.GetLocalPath(any, false), LR"(C:\a\x.txt)");
+	CHECK_STR(pair.GetLocalPath(any, true), LR"(C:\b\y.txt)");
+
+	// a root given with a trailing backslash, one without
+	auto folders = std::make_shared<LocalFolderSource>(LR"(C:\left\)", LR"(C:\right)", L".git");
+	FileEntry added;
+	added.NewPath = LR"(sub\new.txt)";
+	added.Status = FileStatus::Added;
+	// the side the file isn't on: where a copy goes
+	CHECK_STR(folders->GetLocalPath(added, false), LR"(C:\left\sub\new.txt)");
+	CHECK_STR(folders->GetLocalPath(added, true), LR"(C:\right\sub\new.txt)");
+	// swapped: the sides turned around
+	auto swapped = folders->Swapped();
+	CHECK_STR(swapped->GetLocalPath(added.Swapped(), true), LR"(C:\left\sub\new.txt)");
+
+	// GitHub's sides can't be saved
+	GitHubTarget target;
+	target.Host = L"github.com";
+	target.Owner = L"o";
+	target.Repo = L"r";
+	target.Number = 1;
+	GitHubSource github(target, L"https://api.github.com");
+	CHECK(github.GetLocalPath(added, true).empty());
 }
 
 // ---- Syntax highlighting --------------------------------------------------------------------

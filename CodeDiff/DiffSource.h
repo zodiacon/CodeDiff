@@ -123,6 +123,11 @@ public:
 	virtual bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const = 0;
 	virtual bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const = 0;
 
+	// the file on disk a side is, to save a merged text to (it may not be there yet: a file copied to the other folder);
+	// empty: the side can't be saved (GitHub's, a commit's)
+	virtual std::wstring GetLocalPath(FileEntry const& file, bool right) const {
+		return {};
+	}
 	// review comments can be posted (a pull request's)
 	virtual bool CanComment() const {
 		return false;
@@ -165,6 +170,9 @@ public:
 	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override {
 		return m_Inner->LoadText(file.Swapped(), !right, text, stop, error);
+	}
+	std::wstring GetLocalPath(FileEntry const& file, bool right) const override {
+		return m_Inner->GetLocalPath(file.Swapped(), !right);
 	}
 	bool CanComment() const override {
 		return m_Inner->CanComment();

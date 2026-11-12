@@ -171,6 +171,130 @@ LRESULT CCompareView::OnDiffContextMenu(int, LPNMHDR hdr, BOOL&) {
 	return 0;
 }
 
+//
+// Merging and saving
+//
+
+bool CCompareView::IsModified() const {
+	return HasFile() && !m_ShowingOverview && (m_Diff.IsModified(false) || m_Diff.IsModified(true));
+}
+
+bool CCompareView::HasUnsavedWork() const {
+	return IsModified() || GetPendingCount() > 0;
+}
+
+bool CCompareView::CanMerge(bool toRight) const {
+	return HasFile() && !m_ShowingOverview && !m_Diff.IsComparing() && m_Diff.GetCurrentChange() >= 0
+		&& (m_Diff.GetMergeFlags() & (toRight ? DFVMF_TORIGHT : DFVMF_TOLEFT));
+}
+
+bool CCompareView::Merge(bool toRight) {
+	if (!CanMerge(toRight) || !m_Diff.MergeChange(m_Diff.GetCurrentChange(), toRight))
+		return false;
+	// MergeChange sends no DFVN_TEXTCHANGED
+	TextChanged();
+	return true;
+}
+
+bool CCompareView::CanUndo() const {
+	return HasFile() && !m_ShowingOverview && m_Diff.CanUndo();
+}
+
+bool CCompareView::Undo() {
+	if (!CanUndo() || !m_Diff.Undo())
+		return false;
+	TextChanged();
+	return true;
+}
+
+LRESULT CCompareView::OnTextChanged(int, LPNMHDR, BOOL&) {
+	TextChanged();
+	return 0;
+}
+
+void CCompareView::TextChanged() {
+	// the lines moved: the highlighting's line states from the texts as they are now
+	if (m_Highlighter && !m_Diff.IsComparing()) {
+		auto left = m_Diff.GetText(false), right = m_Diff.GetText(true);
+		m_States[0] = m_Highlighter->ComputeStates(std::wstring_view(left, left.GetLength()));
+		m_States[1] = m_Highlighter->ComputeStates(std::wstring_view(right, right.GetLength()));
+		m_Diff.InvalidateStyles();
+	}
+	UpdateFileStats();
+}
+
+bool CCompareView::LeaveFile() {
+	if (!IsModified() || m_LeaveAnswered == m_Current)
+		return true;
+	auto file = GetCurrentFile();
+	auto answer = AtlMessageBox(GetTopLevelParent(), std::format(L"Save the changes to {}?", file ? file->GetPath() : L"the file").c_str(),
+		IDS_TITLE, MB_ICONQUESTION | MB_YESNOCANCEL);
+	if (answer == IDCANCEL || (answer == IDYES && !Save()))
+		return false;
+	m_LeaveAnswered = m_Current;
+	return true;
+}
+
+bool CCompareView::Save() {
+	if (!IsModified())
+		return true;
+	auto& file = m_Files[m_Current];
+	for (int side = 0; side < 2; side++) {
+		if (!m_Diff.IsModified(side))
+			continue;
+		auto& path = m_SidePaths[side];
+		if (path.empty())
+			continue;
+		// changed on disk since it was read: asked
+		auto now = TextDecoder::GetWriteTime(path.c_str());
+		if (now != m_WriteTimes[side] && AtlMessageBox(GetTopLevelParent(),
+			std::format(L"{}\n\nhas changed on disk since it was read. Overwrite it?", path).c_str(), IDS_TITLE, MB_ICONWARNING | MB_OKCANCEL) != IDOK)
+			return false;
+
+		// DiffView's text has CR LF between the lines and after the last one when the side ends with a line break (as
+		// read, or as a merge left it): each becomes the file's line break
+		auto merged = m_Diff.GetText(side);
+		auto text = TextDecoder::WithLineBreaks(std::wstring_view(merged, merged.GetLength()), m_LineBreaks[side], false);
+		std::string bytes;
+		if (!TextDecoder::Encode(text, m_Encodings[side], bytes)) {
+			if (AtlMessageBox(GetTopLevelParent(), std::format(L"{}\n\nhas characters the ANSI code page can't hold. Save it as UTF-8 (with a BOM)?",
+				path).c_str(), IDS_TITLE, MB_ICONWARNING | MB_OKCANCEL) != IDOK)
+				return false;
+			m_Encodings[side] = TextEncoding::Utf8Bom;
+			TextDecoder::Encode(text, m_Encodings[side], bytes);
+		}
+		std::wstring error;
+		if (!TextDecoder::WriteFile(path.c_str(), bytes, error)) {
+			AtlMessageBox(GetTopLevelParent(), std::format(L"{}\n\nwasn't saved: {}", path, error).c_str(), IDS_TITLE, MB_ICONERROR);
+			return false;
+		}
+		m_WriteTimes[side] = TextDecoder::GetWriteTime(path.c_str());
+		// a file copied to a folder that didn't have it is there now
+		if (!file.HasSide(side)) {
+			(side ? file.NewPath : file.OldPath) = file.GetPath();
+			file.Status = FileStatus::Modified;
+		}
+	}
+	// saved: the texts set again, so they're not modified (the merges can't be undone past this), and the titles (a
+	// side that wasn't there is)
+	auto left = m_Diff.GetText(false), right = m_Diff.GetText(true);
+	auto leftTitle = m_Source->GetDisplayPath(file, false), rightTitle = m_Source->GetDisplayPath(file, true);
+	m_Diff.SetTitles(leftTitle.c_str(), rightTitle.c_str());
+	m_Diff.SetTexts(left, right, left.GetLength(), right.GetLength());
+	if (!m_Diff.IsComparing()) {
+		UpdateFileStats();
+		// the same now, or not
+		DFVINFO info{};
+		m_Diff.GetInfo(&info);
+		if (info.changes == 0)
+			file.Status = FileStatus::Identical;
+		else if (file.Status == FileStatus::Identical)
+			file.Status = FileStatus::Modified;
+	}
+	m_Tree.Invalidate();
+	return true;
+}
+
 LRESULT CCompareView::OnDiffDone(int, LPNMHDR, BOOL&) {
 	if (m_HighlightPending)
 		InstallHighlighter(std::move(m_PendingHighlighter), m_PendingStates);
@@ -406,6 +530,11 @@ LRESULT CCompareView::OnEnumDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 }
 
 void CCompareView::ShowFile(int index) {
+	if (index != m_Current && !LeaveFile()) {
+		// stay: the tree back on the file shown
+		SelectFile(m_Current);
+		return;
+	}
 	ShowDiffPane();
 	if (index == m_Current || index < 0 || index >= (int)m_Files.size())
 		return;
@@ -458,6 +587,20 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	m_Encodings[1] = result->Texts[1].Encoding;
 	auto& left = result->Texts[0].Text;
 	auto& right = result->Texts[1].Text;
+	UINT merge = 0;
+	for (int side = 0; side < 2; side++) {
+		// a side the file isn't on is saved as the other is (its encoding and line breaks)
+		int from = file.HasSide(side) ? side : 1 - side;
+		auto& text = result->Texts[from].Text;
+		m_Encodings[side] = result->Texts[from].Encoding;
+		m_LineBreaks[side] = TextDecoder::DetectLineBreak(text);
+		m_SidePaths[side] = m_Source->GetLocalPath(file, side);
+		m_WriteTimes[side] = m_SidePaths[side].empty() ? 0 : TextDecoder::GetWriteTime(m_SidePaths[side].c_str());
+		if (!m_SidePaths[side].empty())
+			merge |= side ? DFVMF_TORIGHT : DFVMF_TOLEFT;
+	}
+	m_Diff.EnableMerge(merge);
+	m_LeaveAnswered = -1;
 	std::vector<uint32_t> states[2];
 	auto highlighter = MakeHighlighter(file.GetPath(), left, right, states);
 	m_Diff.ClearAnnotations();
@@ -566,6 +709,10 @@ FileEntry const* CCompareView::GetCurrentFile() const {
 void CCompareView::ShowOverview() {
 	if (m_ShowingOverview)
 		return;
+	if (!LeaveFile()) {
+		SelectFile(m_Current);
+		return;
+	}
 	// a file being read is moot
 	m_Worker->Cancel();
 	++m_Request;
@@ -958,6 +1105,8 @@ void CCompareView::OnThreadRemovePending(UINT key) {
 }
 
 bool CCompareView::ConfirmDiscard() {
+	if (!LeaveFile())
+		return false;
 	auto count = GetPendingCount();
 	if (count == 0)
 		return true;
@@ -1222,9 +1371,9 @@ void CCompareView::ApplySettings() {
 }
 
 std::wstring CCompareView::GetTitle() const {
-	if (!m_Title.empty())
-		return m_Title;
-	return m_Source ? m_Source->GetTitle() : L"";
+	auto title = !m_Title.empty() ? m_Title : m_Source ? m_Source->GetTitle() : L"";
+	// merged, not saved
+	return IsModified() ? title + L" *" : title;
 }
 
 void CCompareView::GetStatusTexts(std::wstring (&texts)[StatusCount]) const {
@@ -1267,6 +1416,8 @@ void CCompareView::GetStatusTexts(std::wstring (&texts)[StatusCount]) const {
 			texts[StatusChange] = std::format(L"Change {} of {}", current + 1, info.changes);
 		else
 			texts[StatusChange] = std::format(L"{} change{}", info.changes, info.changes == 1 ? L"" : L"s");
+		if (IsModified())
+			texts[StatusChange] += L" \u00B7 modified";
 		texts[StatusLines] = std::format(L"+{} -{}", info.inserted, info.deleted);
 		auto left = m_Encodings[0], right = m_Encodings[1];
 		// a side the file isn't on has no encoding to speak of

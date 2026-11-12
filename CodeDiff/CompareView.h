@@ -37,8 +37,18 @@ public:
 	int GetPendingCount() const;
 	bool CanReview() const;		// a pull request's, listed
 	void SubmitReview();		// asks for the verdict and a summary, and submits it
-	// pending comments would be lost (a reload, closing the tab): asks; false: keep them
+	// unsaved merges or pending comments would be lost (a reload, closing the tab): asks (saving the merges, or not);
+	// false: canceled, keep them
 	bool ConfirmDiscard();
+	bool HasUnsavedWork() const;
+
+	// merging (copying a change's lines to the other side) and saving the merged side back to its file
+	bool IsModified() const;			// a side of the file shown was merged into, not saved
+	bool CanMerge(bool toRight) const;	// the caret's change, toward a side that can be saved
+	bool Merge(bool toRight);
+	bool CanUndo() const;
+	bool Undo();
+	bool Save();						// the modified sides; false if one wasn't saved (canceled or failed)
 
 	CDiffViewCtrl& Diff() {
 		return m_Diff;
@@ -69,6 +79,7 @@ public:
 		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
+		NOTIFY_CODE_HANDLER(DFVN_TEXTCHANGED, OnTextChanged)
 		NOTIFY_CODE_HANDLER(DFVN_GETLINESTYLE, OnGetLineStyle)
 		NOTIFY_CODE_HANDLER(DFVN_ANNOTATIONSHOW, OnAnnotationShow)
 		NOTIFY_CODE_HANDLER(DFVN_ANNOTATIONHIDE, OnAnnotationHide)
@@ -138,6 +149,10 @@ private:
 	LRESULT OnThemeChanged(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnDiffContextMenu(int, LPNMHDR, BOOL&);
 	LRESULT OnDiffDone(int, LPNMHDR, BOOL&);
+	LRESULT OnTextChanged(int, LPNMHDR, BOOL&);
+	void TextChanged();					// after a merge or undo: highlighting, counts
+	// before showing another file: its unsaved merges saved or dropped (asks); false: canceled, stay
+	bool LeaveFile();
 	LRESULT OnGetLineStyle(int, LPNMHDR, BOOL&);
 	LRESULT OnAnnotationShow(int, LPNMHDR, BOOL&);
 	LRESULT OnAnnotationHide(int, LPNMHDR, BOOL&);
@@ -214,6 +229,12 @@ private:
 	int m_Current{ -1 };				// into m_Files: the file shown or being read
 	TextEncoding m_Encodings[2]{};		// the shown file's sides
 	std::wstring m_Error;				// why the file shown isn't
+	// merging: the shown file's sides on disk (empty: can't be saved), their line breaks, and their write times when
+	// read (a change on disk since is asked about); whether a side ends with a line break is DiffView's (GetText)
+	std::wstring m_SidePaths[2];
+	std::wstring m_LineBreaks[2]{ L"\r\n", L"\r\n" };
+	ULONGLONG m_WriteTimes[2]{};
+	int m_LeaveAnswered{ -1 };			// the file whose unsaved merges were saved or dropped on leaving (asked once)
 
 	// syntax highlighting: the shown texts' language and each line's start state; pending: for texts the diff is still
 	// comparing on its worker thread (it paints the old ones until then)

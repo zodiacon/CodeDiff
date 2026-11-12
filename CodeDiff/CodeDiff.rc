@@ -61,14 +61,20 @@ BEGIN
         MENUITEM "Compare Git C&hanges...\tCtrl+Shift+G", ID_FILE_GITCOMPARE
         MENUITEM "&Reload\tF5",                 ID_FILE_RELOAD
         MENUITEM SEPARATOR
-        MENUITEM "Save &Patch As...\tCtrl+S",   ID_FILE_SAVEPATCH
+        MENUITEM "&Save\tCtrl+S",               ID_FILE_SAVE
+        MENUITEM "Save &Patch As...\tCtrl+Shift+S", ID_FILE_SAVEPATCH
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_APP_EXIT
     END
     POPUP "&Edit"
     BEGIN
+        MENUITEM "&Undo\tCtrl+Z",               ID_EDIT_UNDO
+        MENUITEM SEPARATOR
         MENUITEM "&Copy\tCtrl+C",               ID_EDIT_COPY
         MENUITEM "Copy &Unified Diff\tCtrl+Shift+C", ID_EDIT_COPYDIFF
+        MENUITEM SEPARATOR
+        MENUITEM "Copy Change to &Right\tAlt+Right", ID_EDIT_MERGETORIGHT
+        MENUITEM "Copy Change to &Left\tAlt+Left", ID_EDIT_MERGETOLEFT
         MENUITEM SEPARATOR
         MENUITEM "Add Co&mment\tCtrl+Shift+M",  ID_EDIT_ADDCOMMENT
     END
@@ -125,6 +131,8 @@ BEGIN
     BEGIN
         MENUITEM "&Copy\tCtrl+C",               ID_EDIT_COPY
         MENUITEM "Copy &Unified Diff",          ID_EDIT_COPYDIFF
+        MENUITEM "Copy Change to &Right\tAlt+Right", ID_EDIT_MERGETORIGHT
+        MENUITEM "Copy Change to &Left\tAlt+Left", ID_EDIT_MERGETOLEFT
         MENUITEM "Add Co&mment\tCtrl+Shift+M",  ID_EDIT_ADDCOMMENT
         MENUITEM "Submit &Review...\tCtrl+Shift+R", ID_EDIT_SUBMITREVIEW
         MENUITEM SEPARATOR
@@ -276,7 +284,9 @@ BEGIN
     "O",            ID_FILE_COMPAREFOLDERS, VIRTKEY, SHIFT, CONTROL
     "G",            ID_FILE_OPENGITHUB,     VIRTKEY, CONTROL
     "G",            ID_FILE_GITCOMPARE,     VIRTKEY, SHIFT, CONTROL
-    "S",            ID_FILE_SAVEPATCH,      VIRTKEY, CONTROL
+    "S",            ID_FILE_SAVE,           VIRTKEY, CONTROL
+    "S",            ID_FILE_SAVEPATCH,      VIRTKEY, SHIFT, CONTROL
+    "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL
     VK_F5,          ID_FILE_RELOAD,         VIRTKEY 
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
     VK_INSERT,      ID_EDIT_COPY,           VIRTKEY, CONTROL
@@ -375,7 +385,9 @@ STRINGTABLE
 BEGIN
     ID_FILE_COMPARE         "Compare two files\nCompare Files (Ctrl+O)"
     ID_FILE_RELOAD          "Read the files again\nReload (F5)"
-    ID_FILE_SAVEPATCH       "Save the differences as a unified diff\nSave Patch (Ctrl+S)"
+    ID_FILE_SAVEPATCH       "Save the differences as a unified diff\nSave Patch (Ctrl+Shift+S)"
+    ID_EDIT_MERGETORIGHT    "Copy the caret's change from the left side over the right\nCopy Change to Right (Alt+Right)"
+    ID_EDIT_MERGETOLEFT     "Copy the caret's change from the right side over the left\nCopy Change to Left (Alt+Left)"
     ID_EDIT_COPYDIFF        "Copy the differences as a unified diff\nCopy Unified Diff (Ctrl+Shift+C)"
     ID_VIEW_SIDEBYSIDE      "Show the files side by side\nSide by Side"
     ID_VIEW_UNIFIED         "Show the changes in one pane\nUnified"
@@ -434,6 +446,8 @@ STRINGTABLE
 BEGIN
     ID_FILE_NEW             "Create a new document\nNew"
     ID_FILE_OPEN            "Open an existing document\nOpen"
+    ID_FILE_SAVE            "Save the merged changes to the files\nSave (Ctrl+S)"
+    ID_EDIT_UNDO            "Undo the last copied change\nUndo (Ctrl+Z)"
 END
 
 STRINGTABLE

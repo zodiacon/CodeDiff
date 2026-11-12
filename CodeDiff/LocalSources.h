@@ -17,6 +17,9 @@ public:
 	std::shared_ptr<IDiffSource> Swapped() const override;
 	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override;
+	std::wstring GetLocalPath(FileEntry const&, bool right) const override {
+		return m_Paths[right];
+	}
 
 private:
 	std::wstring m_Paths[2];
@@ -40,6 +43,8 @@ public:
 	std::shared_ptr<IDiffSource> Swapped() const override;
 	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override;
+	// a side the file isn't on: where it goes in that folder (saving copies it there)
+	std::wstring GetLocalPath(FileEntry const& file, bool right) const override;
 
 private:
 	struct Found {

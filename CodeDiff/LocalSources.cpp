@@ -150,6 +150,11 @@ std::wstring LocalFolderSource::GetDisplayPath(FileEntry const& file, bool right
 	return path.empty() ? std::wstring() : Combine(m_Roots[right], path);
 }
 
+std::wstring LocalFolderSource::GetLocalPath(FileEntry const& file, bool right) const {
+	auto& path = file.HasSide(right) ? (right ? file.NewPath : file.OldPath) : file.GetPath();
+	return path.empty() ? std::wstring() : Combine(m_Roots[right], path);
+}
+
 std::wstring LocalFolderSource::GetPatchPath(FileEntry const& file, bool right) const {
 	auto path = right ? file.NewPath : file.OldPath;
 	std::replace(path.begin(), path.end(), L'\\', L'/');
