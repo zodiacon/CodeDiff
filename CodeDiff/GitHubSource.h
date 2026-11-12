@@ -39,14 +39,17 @@ public:
 		return m_Target;
 	}
 
+	// a file of a pull request's, commit's or compare's "files" (its status, paths and counts), both sides' refs set
+	static FileEntry ToFileEntry(nlohmann::json const& item, std::wstring const& oldRef, std::wstring const& newRef);
+	// the review comments (GET /pulls/{n}/comments) as threads on the files' lines
+	static void AttachReviewComments(std::vector<FileEntry>& files, std::vector<nlohmann::json> const& comments);
+
 private:
 	struct Cache;
 
 	bool ListPullRequest(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
 	bool ListCommit(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
 	bool ListCompare(SourceListing& listing, std::atomic<int>& progress, std::stop_token const& stop, std::wstring& error) const;
-	// the review comments (GET /pulls/{n}/comments) as threads on the files' lines
-	static void AttachReviewComments(std::vector<FileEntry>& files, std::vector<nlohmann::json> const& comments);
 	std::wstring MakePullRequestOverview(nlohmann::json const& pr, std::vector<nlohmann::json> const& conversation,
 		std::vector<nlohmann::json> const& reviews, size_t reviewComments) const;
 

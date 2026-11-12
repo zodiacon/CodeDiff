@@ -1,0 +1,551 @@
+// Unit tests for CodeDiff's logic: the parts that need no window and no network (GitHub links, decoding text, the
+// syntax highlighter's tokens and line states, git's and GitHub's answers turned into files and threads, swapped
+// sources, matching a submitted review's comments, quoting a command line). A console exe that returns the number of
+// failed checks; the same tiny harness as wtlhelper's tests. The app's sources are compiled in (see the project).
+
+#include "pch.h"
+#include "GitHubUrl.h"
+#include "TextDecoder.h"
+#include "SyntaxHighlighter.h"
+#include "DiffSource.h"
+#include "GitSource.h"
+#include "GitHubSource.h"
+#include "GitHubClient.h"
+#include "ProcessRunner.h"
+#include "StringHelpers.h"
+#include <cstdio>
+
+CAppModule _Module;
+
+// ---- Tiny harness ------------------------------------------------------------
+
+static int g_checks = 0;
+static int g_failures = 0;
+static const wchar_t* g_currentTest = L"";
+
+static void Check(bool ok, const char* expr, int line) {
+	g_checks++;
+	if (!ok) {
+		g_failures++;
+		wprintf(L"  FAIL  %s:%d  %S\n", g_currentTest, line, expr);
+	}
+}
+
+static void CheckStr(const std::wstring& actual, const std::wstring& expected, const char* expr, int line) {
+	g_checks++;
+	if (actual != expected) {
+		g_failures++;
+		wprintf(L"  FAIL  %s:%d  %S\n        got:  \"%s\"\n        want: \"%s\"\n", g_currentTest, line, expr, actual.c_str(), expected.c_str());
+	}
+}
+
+#define CHECK(expr)      Check((expr), #expr, __LINE__)
+#define CHECK_STR(a, b)  CheckStr((a), (b), #a " == " #b, __LINE__)
+
+static std::vector<void(*)()> g_tests;
+
+#define TEST(name)															\
+	static void name();														\
+	static void Run_##name() {												\
+		g_currentTest = L## #name;											\
+		const int before = g_failures;										\
+		name();																\
+		wprintf(L"%s %s\n", before == g_failures ? L"  ok  " : L"  --  ", L## #name);	\
+	}																		\
+	static const bool Registered_##name = (g_tests.push_back(Run_##name), true);	\
+	static void name()
+
+// ---- Helpers --------------------------------------------------------------------
+
+// fields joined with NULs, as git's -z output
+static std::string Nul(std::initializer_list<const char*> fields) {
+	std::string text;
+	for (auto f : fields) {
+		text += f;
+		text += '\0';
+	}
+	return text;
+}
+
+// a line's styles, a character each: K keyword, T type, C comment, S string, N number, P preprocessor, G tag,
+// A attribute, V variable, '.' plain
+static std::wstring Styles(SyntaxHighlighter& h, std::wstring_view line, uint32_t state = 0, uint32_t* next = nullptr) {
+	std::vector<DFVSTYLESPAN> spans;
+	auto end = h.Tokenize(line, state, spans);
+	if (next)
+		*next = end;
+	std::wstring result(line.size(), L'.');
+	const wchar_t letters[] = L"KTCSNPGAV";
+	for (auto& s : spans)
+		for (size_t i = s.start; i < s.start + s.length && i < result.size(); i++)
+			result[i] = letters[s.style];
+	return result;
+}
+
+static SyntaxHighlighter For(PCWSTR path) {
+	auto language = SyntaxHighlighter::FindLanguage(path);
+	return SyntaxHighlighter(language);
+}
+
+// ---- GitHub links ------------------------------------------------------------------
+
+TEST(GitHubUrl_PullRequests) {
+	auto t = GitHubUrl::Parse(L"https://github.com/microsoft/wil/pull/674/files");
+	CHECK(t.has_value());
+	CHECK(t->Kind == GitHubKind::PullRequest);
+	CHECK_STR(t->Host, L"github.com");
+	CHECK_STR(t->GetRepo(), L"microsoft/wil");
+	CHECK(t->Number == 674);
+	CHECK_STR(t->ToString(), L"microsoft/wil#674");
+
+	auto s = GitHubUrl::Parse(L"microsoft/wil#12");
+	CHECK(s && s->Kind == GitHubKind::PullRequest && s->Number == 12);
+
+	// no scheme, www, angle brackets and quotes around it, a fragment
+	CHECK(GitHubUrl::Parse(L"github.com/o/r/pull/7")->Number == 7);
+	CHECK_STR(GitHubUrl::Parse(L"https://www.github.com/o/r/pull/7")->Host, L"github.com");
+	CHECK(GitHubUrl::Parse(L"<https://github.com/o/r/pull/8>")->Number == 8);
+	CHECK(GitHubUrl::Parse(L"  \"https://github.com/o/r/pull/9#discussion_r1\"  ")->Number == 9);
+	CHECK_STR(GitHubUrl::Parse(L"https://github.com/o/r.git/pull/1")->Repo, L"r");
+}
+
+TEST(GitHubUrl_Commits) {
+	auto t = GitHubUrl::Parse(L"https://github.com/o/r/commit/abcdef123");
+	CHECK(t && t->Kind == GitHubKind::Commit);
+	CHECK_STR(t->Sha, L"abcdef123");
+	// a pull request's commit is that commit
+	auto c = GitHubUrl::Parse(L"https://github.com/o/r/pull/5/commits/deadbeef");
+	CHECK(c && c->Kind == GitHubKind::Commit);
+	CHECK_STR(c->Sha, L"deadbeef");
+	auto s = GitHubUrl::Parse(L"o/r@main");
+	CHECK(s && s->Kind == GitHubKind::Commit);
+	CHECK_STR(s->Sha, L"main");
+}
+
+TEST(GitHubUrl_Compares) {
+	auto t = GitHubUrl::Parse(L"https://github.com/o/r/compare/main...feature/x");
+	CHECK(t && t->Kind == GitHubKind::Compare);
+	CHECK_STR(t->Base, L"main");
+	CHECK_STR(t->Head, L"feature/x");
+	CHECK(t->ThreeDot);
+	auto two = GitHubUrl::Parse(L"https://github.com/o/r/compare/v1..v2");
+	CHECK(two && !two->ThreeDot);
+	CHECK_STR(two->Head, L"v2");
+	auto encoded = GitHubUrl::Parse(L"https://github.com/o/r/compare/main...feature%2Fy");
+	CHECK(encoded.has_value());
+	CHECK_STR(encoded->Head, L"feature/y");
+	CHECK_STR(t->ToString(), L"o/r main...feature/x");
+}
+
+TEST(GitHubUrl_Enterprise) {
+	auto t = GitHubUrl::Parse(L"https://GHE.Example.com/team/proj/pull/3");
+	CHECK(t.has_value());
+	CHECK_STR(t->Host, L"ghe.example.com");
+	CHECK_STR(t->ToString(), L"ghe.example.com/team/proj#3");
+	CHECK_STR(GitHubUrl::GetApiUrl(t->Host, L"https://api.github.com"), L"https://ghe.example.com/api/v3");
+	CHECK_STR(GitHubUrl::GetApiUrl(L"github.com", L"https://api.github.com/"), L"https://api.github.com");
+	CHECK_STR(GitHubUrl::GetApiUrl(L"github.com", L""), L"https://api.github.com");
+}
+
+TEST(GitHubUrl_NotLinks) {
+	CHECK(!GitHubUrl::Parse(L""));
+	CHECK(!GitHubUrl::Parse(L"hello"));
+	CHECK(!GitHubUrl::Parse(L"https://github.com/o/r"));
+	CHECK(!GitHubUrl::Parse(L"https://github.com/o/r/issues/1"));
+	CHECK(!GitHubUrl::Parse(L"ftp://github.com/o/r/pull/1"));
+	CHECK(!GitHubUrl::Parse(L"o/r#abc"));
+	CHECK(!GitHubUrl::Parse(L"https://github.com/o/r/compare/main"));
+	CHECK(!GitHubUrl::Parse(L"C:\\dev\\file.txt"));
+}
+
+// ---- Decoding text ----------------------------------------------------------------------
+
+TEST(TextDecoder_Encodings) {
+	auto utf8 = TextDecoder::Decode("h\xC3\xA9llo");
+	CHECK(utf8.Encoding == TextEncoding::Utf8 && !utf8.Binary);
+	CHECK_STR(utf8.Text, L"h\u00E9llo");
+
+	auto bom = TextDecoder::Decode("\xEF\xBB\xBFhi");
+	CHECK(bom.Encoding == TextEncoding::Utf8Bom);
+	CHECK_STR(bom.Text, L"hi");
+
+	auto le = TextDecoder::Decode(std::string_view("\xFF\xFEh\0i\0", 6));
+	CHECK(le.Encoding == TextEncoding::Utf16LE && !le.Binary);
+	CHECK_STR(le.Text, L"hi");
+
+	auto be = TextDecoder::Decode(std::string_view("\xFE\xFF\0h\0i", 6));
+	CHECK(be.Encoding == TextEncoding::Utf16BE);
+	CHECK_STR(be.Text, L"hi");
+
+	// not valid UTF-8: the ANSI code page
+	auto ansi = TextDecoder::Decode("caf\xE9");
+	CHECK(ansi.Encoding == TextEncoding::Ansi);
+	CHECK(ansi.Text.size() == 4);
+
+	auto empty = TextDecoder::Decode("");
+	CHECK(empty.Text.empty() && !empty.Binary);
+}
+
+TEST(TextDecoder_Binary) {
+	auto binary = TextDecoder::Decode(std::string_view("MZ\x90\0\x03\0\0\0", 8));
+	CHECK(binary.Binary);
+	CHECK(binary.Text.empty());
+	// a NUL far into the file isn't looked for
+	std::string late(9000, 'a');
+	late += '\0';
+	CHECK(!TextDecoder::Decode(late).Binary);
+}
+
+// ---- Syntax highlighting --------------------------------------------------------------------
+
+TEST(Syntax_Languages) {
+	CHECK_STR(SyntaxHighlighter::GetName(SyntaxHighlighter::FindLanguage(L"src/a.cpp")), L"C++");
+	CHECK_STR(SyntaxHighlighter::GetName(SyntaxHighlighter::FindLanguage(L"C:\\x\\App.RC")), L"C++");
+	CHECK_STR(SyntaxHighlighter::GetName(SyntaxHighlighter::FindLanguage(L"build/CMakeLists.txt")), L"CMake");
+	CHECK_STR(SyntaxHighlighter::GetName(SyntaxHighlighter::FindLanguage(L"X.VCXPROJ")), L"XML");
+	CHECK_STR(SyntaxHighlighter::GetName(SyntaxHighlighter::FindLanguage(L"dir/build.cmd")), L"Batch");
+	CHECK_STR(SyntaxHighlighter::GetName(SyntaxHighlighter::FindLanguage(L"a.tsx")), L"JavaScript");
+	CHECK(SyntaxHighlighter::FindLanguage(L"readme.unknown") == nullptr);
+	CHECK(SyntaxHighlighter::FindLanguage(L"Makefile") == nullptr);
+}
+
+TEST(Syntax_CppLine) {
+	auto h = For(L"a.cpp");
+	CHECK_STR(Styles(h, L"int x = 42; // hi"), L"TTT.....NN..CCCCC");
+	CHECK_STR(Styles(h, L"return \"a\\\"b\";"), L"KKKKKK.SSSSSS.");
+	CHECK_STR(Styles(h, L"#include <vector>"), L"PPPPPPPP.SSSSSSSS");
+	CHECK_STR(Styles(h, L"  #define X 1"), L"..PPPPPPP...N");
+	CHECK_STR(Styles(h, L"char c = 'x';"), L"TTTT.....SSS.");
+	CHECK_STR(Styles(h, L"x = 1.5e-3f;"), L"....NNNNNNN.");
+}
+
+TEST(Syntax_CppStates) {
+	auto h = For(L"a.cpp");
+	// a block comment across lines
+	auto states = h.ComputeStates(L"int a; /* one\r\n two */ int b;\r\nint c;");
+	CHECK(states.size() == 3);
+	CHECK(states[0] == 0);
+	CHECK(states[1] != 0);
+	CHECK(states[2] == 0);
+	CHECK_STR(Styles(h, L" two */ int b;", states[1]), L"CCCCCCC.TTT...");
+
+	// a raw string with a delimiter, and a ")\"" inside it that doesn't end it
+	auto raw = h.ComputeStates(L"auto s = R\"x(one\n)\" still\n)x\"; int y;");
+	CHECK(raw.size() == 3);
+	CHECK_STR(Styles(h, L")\" still", raw[1]), L"SSSSSSSS");
+	CHECK_STR(Styles(h, L")x\"; int y;", raw[2]), L"SSS..TTT...");
+
+	// CR alone breaks lines too (as DiffView splits them); no line after the last break
+	CHECK(h.ComputeStates(L"a\rb\nc\r\n").size() == 3);
+	CHECK(h.ComputeStates(L"").empty());
+}
+
+TEST(Syntax_OtherLanguages) {
+	auto cs = For(L"a.cs");
+	auto states = cs.ComputeStates(L"var p = @\"C:\\Temp\\\nsecond\"; int x;");
+	CHECK(states.size() == 2 && states[1] != 0);
+	CHECK_STR(Styles(cs, L"second\"; int x;", states[1]), L"SSSSSSS..TTT...");
+
+	auto py = For(L"a.py");
+	auto ps = py.ComputeStates(L"\"\"\"doc\nstring\"\"\"\nx = 1  # c");
+	CHECK(ps.size() == 3 && ps[1] != 0 && ps[2] == 0);
+	CHECK_STR(Styles(py, L"x = 1  # c", ps[2]), L"....N..CCC");
+	CHECK_STR(Styles(py, L"@decorator"), L"PPPPPPPPPP");
+
+	auto json = For(L"a.json");
+	CHECK_STR(Styles(json, L"\"key\": \"value\", \"n\": true"), L"AAAAA..SSSSSSS..AAA..KKKK");
+
+	auto bat = For(L"a.cmd");
+	CHECK_STR(Styles(bat, L"REM a comment"), L"CCCCCCCCCCCCC");
+	CHECK_STR(Styles(bat, L"echo %PATH% %%i"), L"KKKK.VVVVVV.VVV");
+	CHECK_STR(Styles(bat, L":label"), L"KKKKKK");
+
+	auto pwsh = For(L"a.ps1");
+	CHECK_STR(Styles(pwsh, L"if ($a -eq 1) { }"), L"KK..VV.KKK.N.....");
+	auto here = pwsh.ComputeStates(L"$s = @\"\ntext\n\"@");
+	CHECK(here.size() == 3 && here[1] != 0 && here[2] != 0);
+
+	auto yaml = For(L"ci.yml");
+	CHECK_STR(Styles(yaml, L"name: Build # c"), L"AAAA........CCC");
+}
+
+TEST(Syntax_Markup) {
+	auto xml = For(L"a.xml");
+	CHECK_STR(Styles(xml, L"<a href=\"x\">t &amp;</a>"), L"GG.AAAA.SSSG..NNNNNGGGG");
+	// a tag over two lines: the second line starts in it
+	uint32_t next = 0;
+	Styles(xml, L"<Item Include=\"a\"", 0, &next);
+	CHECK(next != 0);
+	CHECK_STR(Styles(xml, L"      Condition=\"b\">", next), L"......AAAAAAAAA.SSSG");
+	auto comment = xml.ComputeStates(L"<!-- one\ntwo -->\n<x/>");
+	CHECK(comment[1] != 0 && comment[2] == 0);
+}
+
+// ---- Files and sources ----------------------------------------------------------------------
+
+TEST(FileEntry_Swapped) {
+	FileEntry file;
+	file.NewPath = L"new.txt";
+	file.NewRef = L"o/r@head";
+	file.OldRef = L"o/r@base";
+	file.Status = FileStatus::Added;
+	file.Additions = 5;
+	file.Deletions = 1;
+	ReviewThread thread;
+	thread.Right = true;
+	file.Threads.push_back(thread);
+
+	auto swapped = file.Swapped();
+	CHECK(swapped.Status == FileStatus::Deleted);
+	CHECK_STR(swapped.OldPath, L"new.txt");
+	CHECK(swapped.NewPath.empty());
+	CHECK_STR(swapped.OldRef, L"o/r@head");
+	CHECK(swapped.Additions == 1 && swapped.Deletions == 5);
+	CHECK(!swapped.Threads[0].Right);
+	CHECK(swapped.Swapped().Status == FileStatus::Added);
+}
+
+// a source that says what it was asked
+class FakeSource : public IDiffSource {
+public:
+	mutable bool LastRight{ false };
+	mutable std::wstring LastPath;
+	mutable CommentRequest LastRequest;
+
+	std::wstring GetTitle() const override { return L"fake"; }
+	std::wstring GetDescription() const override { return L"fake"; }
+	bool IsSingleFile() const override { return false; }
+	std::wstring GetDisplayPath(FileEntry const& file, bool right) const override { return right ? file.NewPath : file.OldPath; }
+	std::wstring GetPatchPath(FileEntry const& file, bool right) const override { return GetDisplayPath(file, right); }
+	bool Enumerate(SourceListing& listing, std::atomic<int>&, std::stop_token, std::wstring&) const override {
+		FileEntry file;
+		file.OldPath = L"gone.txt";
+		file.Status = FileStatus::Deleted;
+		listing.Files.push_back(file);
+		listing.Title = L"T";
+		return true;
+	}
+	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token, std::wstring&) const override {
+		LastRight = right;
+		LastPath = right ? file.NewPath : file.OldPath;
+		text.Text = LastPath;
+		return true;
+	}
+	bool CanComment() const override { return true; }
+	bool PostComment(FileEntry const&, CommentRequest const& request, ReviewComment&, int64_t&, std::stop_token, std::wstring&) const override {
+		LastRequest = request;
+		return true;
+	}
+};
+
+TEST(SwappedSource_TurnsAround) {
+	auto inner = std::make_shared<FakeSource>();
+	auto swapped = inner->Swapped();
+	SourceListing listing;
+	std::atomic<int> progress;
+	std::wstring error;
+	CHECK(swapped->Enumerate(listing, progress, {}, error));
+	CHECK(listing.Files.size() == 1);
+	CHECK(listing.Files[0].Status == FileStatus::Added);
+	CHECK_STR(listing.Files[0].NewPath, L"gone.txt");
+	CHECK_STR(listing.Title, L"T (swapped)");
+
+	// the right side of the swapped is the inner's left
+	DecodedText text;
+	CHECK(swapped->LoadText(listing.Files[0], true, text, {}, error));
+	CHECK(!inner->LastRight);
+	CHECK_STR(text.Text, L"gone.txt");
+
+	CommentRequest request;
+	request.Right = true;
+	request.Line = 3;
+	ReviewComment posted;
+	int64_t id = 0;
+	CHECK(swapped->CanComment());
+	CHECK(swapped->PostComment(listing.Files[0], request, posted, id, {}, error));
+	CHECK(!inner->LastRequest.Right && inner->LastRequest.Line == 3);
+	// swapping back is the inner one
+	CHECK(swapped->Swapped().get() == inner.get());
+}
+
+TEST(FindPostedComment_Matches) {
+	FileEntry file;
+	file.OldPath = file.NewPath = L"src/a.cpp";
+	ReviewThread thread;
+	thread.Right = true;
+	thread.Line = 10;
+	thread.PendingBody = L"Looks off\r\nhere.  ";
+
+	std::vector<PostedComment> posted(3);
+	posted[0] = { L"src/other.cpp", true, 0, 1, { L"me", L"", L"Looks off\nhere." } };
+	posted[1] = { L"src/a.cpp", true, 0, 2, { L"me", L"", L"Something else" } };
+	posted[2] = { L"src/a.cpp", true, 0, 3, { L"me", L"", L"Looks off\nhere." } };
+	// by text when the listing has no line: CR LF against LF, trailing space
+	auto match = FindPostedComment(posted, file, thread);
+	CHECK(match == &posted[2]);
+	// matched ones (id 0) are taken
+	posted[2].Id = 0;
+	CHECK(FindPostedComment(posted, file, thread) == nullptr);
+	// by line and side when it has them
+	std::vector<PostedComment> byLine{ { L"src/a.cpp", false, 10, 7, {} }, { L"src/a.cpp", true, 10, 8, {} } };
+	CHECK(FindPostedComment(byLine, file, thread) == &byLine[1]);
+}
+
+// ---- git -------------------------------------------------------------------------------------
+
+TEST(Git_NameStatus) {
+	auto output = Nul({ "M", "a.txt", "A", "new.txt", "D", "old.txt", "R087", "from.cpp", "to.cpp", "C100", "src.h", "copy.h",
+		"M", "dir/\xC3\xBC.txt" });
+	auto files = GitSource::ParseNameStatus(output, L"base", L"head");
+	CHECK(files.size() == 6);
+	if (files.size() < 6)
+		return;
+	CHECK(files[0].Status == FileStatus::Modified);
+	CHECK_STR(files[0].OldRef, L"base");
+	CHECK_STR(files[0].NewRef, L"head");
+	CHECK(files[1].Status == FileStatus::Added && files[1].OldPath.empty() && files[1].OldRef.empty());
+	CHECK(files[2].Status == FileStatus::Deleted && files[2].NewPath.empty() && files[2].NewRef.empty());
+	CHECK(files[3].Status == FileStatus::Renamed);
+	CHECK_STR(files[3].OldPath, L"from.cpp");
+	CHECK_STR(files[3].NewPath, L"to.cpp");
+	// a copy is a new file
+	CHECK(files[4].Status == FileStatus::Added && files[4].OldPath.empty());
+	CHECK_STR(files[4].NewPath, L"copy.h");
+	CHECK_STR(files[5].NewPath, L"dir/\u00FC.txt");
+
+	// a rename cut short: what's whole
+	auto cut = GitSource::ParseNameStatus(Nul({ "M", "a", "R100", "only" }), L"b", L"h");
+	CHECK(cut.size() == 1);
+	CHECK(GitSource::ParseNameStatus("", L"b", L"h").empty());
+}
+
+// ---- GitHub's answers ------------------------------------------------------------------------
+
+TEST(GitHub_FileEntries) {
+	using nlohmann::json;
+	auto added = GitHubSource::ToFileEntry(json{ { "filename", "a.cpp" }, { "status", "added" }, { "additions", 5 }, { "deletions", 0 } }, L"o/r@b", L"o/r@h");
+	CHECK(added.Status == FileStatus::Added && added.OldPath.empty());
+	CHECK_STR(added.NewPath, L"a.cpp");
+	CHECK(added.Additions == 5);
+	// both refs, even for the side the file isn't on (a comment on it needs the head)
+	CHECK_STR(added.OldRef, L"o/r@b");
+	CHECK_STR(added.NewRef, L"o/r@h");
+
+	auto removed = GitHubSource::ToFileEntry(json{ { "filename", "b.cpp" }, { "status", "removed" } }, L"x", L"y");
+	CHECK(removed.Status == FileStatus::Deleted && removed.NewPath.empty());
+
+	auto renamed = GitHubSource::ToFileEntry(json{ { "filename", "new/c.cpp" }, { "status", "renamed" }, { "previous_filename", "old/c.cpp" } }, L"x", L"y");
+	CHECK(renamed.Status == FileStatus::Renamed);
+	CHECK_STR(renamed.OldPath, L"old/c.cpp");
+	CHECK_STR(renamed.NewPath, L"new/c.cpp");
+
+	CHECK(GitHubSource::ToFileEntry(json{ { "filename", "d" }, { "status", "modified" } }, L"x", L"y").Status == FileStatus::Modified);
+	CHECK(GitHubSource::ToFileEntry(json{ { "filename", "d" }, { "status", "changed" } }, L"x", L"y").Status == FileStatus::Modified);
+	CHECK(GitHubSource::ToFileEntry(json{ { "filename", "d" }, { "status", "unchanged" } }, L"x", L"y").Status == FileStatus::Identical);
+	CHECK(GitHubSource::ToFileEntry(json{ { "filename", "d" }, { "status", "copied" } }, L"x", L"y").Status == FileStatus::Added);
+	// no counts: not known
+	CHECK(GitHubSource::ToFileEntry(json{ { "filename", "d" }, { "status", "modified" } }, L"x", L"y").Additions == -1);
+}
+
+TEST(GitHub_ReviewThreads) {
+	using nlohmann::json;
+	std::vector<FileEntry> files(2);
+	files[0].OldPath = files[0].NewPath = L"a.cpp";
+	files[1].OldPath = L"gone.cpp";	// deleted: no right side
+	std::vector<json> comments{
+		json{ { "id", 1 }, { "path", "a.cpp" }, { "line", 10 }, { "side", "RIGHT" }, { "body", "first" }, { "user", { { "login", "ann" } } }, { "created_at", "2026-01-15T10:22:33Z" } },
+		json{ { "id", 2 }, { "in_reply_to_id", 1 }, { "path", "a.cpp" }, { "line", 10 }, { "side", "RIGHT" }, { "body", "reply" }, { "user", { { "login", "bob" } } } },
+		json{ { "id", 3 }, { "path", "a.cpp" }, { "line", nullptr }, { "side", "RIGHT" }, { "body", "outdated" } },
+		json{ { "id", 4 }, { "path", "a.cpp" }, { "line", 5 }, { "start_line", 3 }, { "side", "LEFT" }, { "body", "range" } },
+		json{ { "id", 5 }, { "path", "elsewhere.cpp" }, { "line", 1 }, { "side", "RIGHT" }, { "body", "not ours" } },
+		json{ { "id", 6 }, { "path", "gone.cpp" }, { "line", 2 }, { "side", "RIGHT" }, { "body", "no such side" } },
+		json{ { "id", 7 }, { "in_reply_to_id", 2 }, { "path", "a.cpp" }, { "line", 10 }, { "side", "RIGHT" }, { "body", "reply to the reply" } },
+	};
+	GitHubSource::AttachReviewComments(files, comments);
+	auto& threads = files[0].Threads;
+	CHECK(threads.size() == 2);
+	if (threads.size() < 2)
+		return;
+	CHECK(threads[0].Id == 1 && threads[0].Right && threads[0].Line == 10);
+	CHECK(threads[0].Comments.size() == 3);
+	CHECK_STR(threads[0].Comments[0].Author, L"ann");
+	CHECK_STR(threads[0].Comments[0].Date, L"2026-01-15 10:22");
+	CHECK_STR(threads[0].Comments[1].Body, L"reply");
+	CHECK_STR(threads[0].Comments[2].Body, L"reply to the reply");
+	CHECK(!threads[1].Right && threads[1].Line == 5 && threads[1].StartLine == 3);
+	CHECK(files[0].OutdatedThreads == 1);
+	CHECK(files[1].Threads.empty() && files[1].OutdatedThreads == 1);
+}
+
+TEST(GitHub_NextLink) {
+	CHECK_STR(GetNextLink(L"<https://api.github.com/x?page=2>; rel=\"next\", <https://api.github.com/x?page=5>; rel=\"last\""),
+		L"https://api.github.com/x?page=2");
+	CHECK_STR(GetNextLink(L"<https://api.github.com/x?page=1>; rel=\"prev\", <https://api.github.com/x?page=3>; rel=\"next\""),
+		L"https://api.github.com/x?page=3");
+	CHECK_STR(GetNextLink(L"<https://api.github.com/x?page=1>; rel=\"first\""), L"");
+	CHECK_STR(GetNextLink(L""), L"");
+}
+
+// ---- Strings and command lines ------------------------------------------------------------------
+
+TEST(Strings_Urls) {
+	CHECK_STR(Strings::UrlEncode(L"a b/c", "/"), L"a%20b/c");
+	CHECK_STR(Strings::UrlEncode(L"\u00FC"), L"%C3%BC");
+	CHECK_STR(Strings::UrlDecode(L"feature%2Fx%20y"), L"feature/x y");
+	CHECK_STR(Strings::UrlDecode(L"%C3%BC"), L"\u00FC");
+	CHECK_STR(Strings::FromUtf8(Strings::ToUtf8(L"h\u00E9 \u2194")), L"h\u00E9 \u2194");
+}
+
+TEST(EdgeCases) {
+	// characters outside the BMP (surrogate pairs) not percent-encoded: kept whole
+	CHECK_STR(Strings::UrlDecode(L"a😀b%20c"), L"a😀b c");
+	CHECK_STR(Strings::UrlEncode(L"😀"), L"%F0%9F%98%80");
+	// an escaped quote in a char literal, digit separators, hex
+	auto h = For(L"a.cpp");
+	CHECK_STR(Styles(h, LR"(char q = '\'';)"), L"TTTT.....SSSS.");
+	CHECK_STR(Styles(h, L"x = 1'000 + 0x1F'FFu;"), L"....NNNNN...NNNNNNNN.");
+	// a quote character inside a string isn't its end; a > in an attribute isn't the tag's
+	auto xml = For(L"a.xml");
+	CHECK_STR(Styles(xml, L"<a t=\"x>y\">"), L"GG.A.SSSSSG");
+	// PowerShell's $env: variables
+	auto pwsh = For(L"a.ps1");
+	CHECK_STR(Styles(pwsh, L"$env:PATH"), L"VVVVVVVVV");
+	// JSON: a key with space before the colon
+	auto json = For(L"a.json");
+	CHECK_STR(Styles(json, L"\"k\" : 1"), L"AAA...N");
+	// a compare of refs with dots in them (tags): split at the first three dots
+	auto t = GitHubUrl::Parse(L"https://github.com/o/r/compare/v1.2.3...v1.3.0");
+	CHECK(t && t->ThreeDot);
+	CHECK_STR(t->Base, L"v1.2.3");
+	CHECK_STR(t->Head, L"v1.3.0");
+	// git: an empty field (a rename of nothing) ends the list instead of crashing
+	CHECK(GitSource::ParseNameStatus(Nul({ "M" }), L"b", L"h").empty());
+}
+
+TEST(ProcessRunner_Quote) {
+	CHECK_STR(ProcessRunner::Quote(L"abc"), L"abc");
+	CHECK_STR(ProcessRunner::Quote(L"a b"), L"\"a b\"");
+	CHECK_STR(ProcessRunner::Quote(L""), L"\"\"");
+	CHECK_STR(ProcessRunner::Quote(L"a\"b"), L"\"a\\\"b\"");
+	// backslashes before the closing quote are doubled
+	CHECK_STR(ProcessRunner::Quote(L"C:\\a b\\"), L"\"C:\\a b\\\\\"");
+	// what CommandLineToArgvW reads back
+	for (auto arg : { L"plain", L"with space", L"q\"uote", L"C:\\dir with\\", L"x\\\\\"y" }) {
+		auto line = L"prog " + ProcessRunner::Quote(arg);
+		int count = 0;
+		auto argv = ::CommandLineToArgvW(line.c_str(), &count);
+		CHECK(argv && count == 2);
+		if (argv && count == 2)
+			CHECK_STR(argv[1], arg);
+		::LocalFree(argv);
+	}
+}
+
+// ---- Main ---------------------------------------------------------------------------------------
+
+int wmain() {
+	for (auto test : g_tests)
+		test();
+	wprintf(L"\n%d checks, %d failed\n", g_checks, g_failures);
+	return g_failures;
+}

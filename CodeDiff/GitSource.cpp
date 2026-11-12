@@ -5,8 +5,6 @@
 #include "StringHelpers.h"
 
 namespace {
-	constexpr PCWSTR WorkTree = L":worktree";	// a FileEntry's ref for the working tree's side
-
 	std::wstring Trim(std::string const& text) {
 		auto result = Strings::FromUtf8(text);
 		while (!result.empty() && iswspace(result.back()))
@@ -125,41 +123,9 @@ bool GitSource::Enumerate(SourceListing& listing, std::atomic<int>& progress, st
 	if (!Git(root, arguments, output, stop, error))
 		return false;
 	auto oldRef = baseSha, newRef = headSha.empty() ? std::wstring(WorkTree) : headSha;
-	auto fields = SplitNul(output);
-	for (size_t i = 0; i < fields.size();) {
-		auto status = fields[i++];
-		if (status.empty() || i >= fields.size())
-			break;
-		FileEntry file;
-		switch (status[0]) {
-			case L'A':
-				file.Status = FileStatus::Added;
-				file.NewPath = fields[i++];
-				break;
-			case L'D':
-				file.Status = FileStatus::Deleted;
-				file.OldPath = fields[i++];
-				break;
-			case L'R':
-			case L'C':
-				if (i + 1 >= fields.size())
-					return true;
-				file.Status = status[0] == L'R' ? FileStatus::Renamed : FileStatus::Added;
-				file.OldPath = status[0] == L'R' ? fields[i] : L"";
-				file.NewPath = fields[i + 1];
-				i += 2;
-				break;
-			default:	// M, T (type), U (unmerged)
-				file.OldPath = file.NewPath = fields[i++];
-				break;
-		}
-		if (file.HasSide(false))
-			file.OldRef = oldRef;
-		if (file.HasSide(true))
-			file.NewRef = newRef;
+	for (auto& file : ParseNameStatus(output, oldRef, newRef))
 		listing.Files.push_back(std::move(file));
-		progress = (int)listing.Files.size();
-	}
+	progress = (int)listing.Files.size();
 
 	// against the working tree: the files git doesn't know (and doesn't ignore) are new
 	if (headSha.empty()) {
@@ -197,6 +163,46 @@ bool GitSource::Enumerate(SourceListing& listing, std::atomic<int>& progress, st
 	listing.Description = std::format(L"{}: {} ({}) \u2192 {}", root, m_Base, baseSha.substr(0, 7),
 		headSha.empty() ? std::wstring(L"working tree") : std::format(L"{} ({})", m_Head, headSha.substr(0, 7)));
 	return true;
+}
+
+std::vector<FileEntry> GitSource::ParseNameStatus(std::string const& output, std::wstring const& oldRef, std::wstring const& newRef) {
+	std::vector<FileEntry> files;
+	auto fields = SplitNul(output);
+	for (size_t i = 0; i < fields.size();) {
+		auto status = fields[i++];
+		if (status.empty() || i >= fields.size())
+			break;
+		FileEntry file;
+		switch (status[0]) {
+			case L'A':
+				file.Status = FileStatus::Added;
+				file.NewPath = fields[i++];
+				break;
+			case L'D':
+				file.Status = FileStatus::Deleted;
+				file.OldPath = fields[i++];
+				break;
+			case L'R':
+			case L'C':
+				// R100<NUL>old<NUL>new: a copy is a new file
+				if (i + 1 >= fields.size())
+					return files;
+				file.Status = status[0] == L'R' ? FileStatus::Renamed : FileStatus::Added;
+				file.OldPath = status[0] == L'R' ? fields[i] : L"";
+				file.NewPath = fields[i + 1];
+				i += 2;
+				break;
+			default:	// M, T (type), U (unmerged)
+				file.OldPath = file.NewPath = fields[i++];
+				break;
+		}
+		if (file.HasSide(false))
+			file.OldRef = oldRef;
+		if (file.HasSide(true))
+			file.NewRef = newRef;
+		files.push_back(std::move(file));
+	}
+	return files;
 }
 
 bool GitSource::LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const {

@@ -38,3 +38,20 @@ bool SwappedSource::Enumerate(SourceListing& listing, std::atomic<int>& progress
 		listing.Description += L" (swapped)";
 	return true;
 }
+
+PostedComment* FindPostedComment(std::vector<PostedComment>& posted, FileEntry const& file, ReviewThread const& thread) {
+	auto normalized = [](std::wstring text) {
+		std::erase(text, L'\r');
+		while (!text.empty() && iswspace(text.back()))
+			text.pop_back();
+		return text;
+		};
+	auto body = normalized(thread.PendingBody);
+	for (auto& p : posted) {
+		if (!p.Id || (p.Path != file.GetPath() && p.Path != file.OldPath))
+			continue;
+		if (p.Line ? p.Right == thread.Right && p.Line == thread.Line : normalized(p.Comment.Body) == body)
+			return &p;
+	}
+	return nullptr;
+}

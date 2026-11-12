@@ -5,6 +5,8 @@ VisualStudioVersion = 18.12.12405.243
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CodeDiff", "CodeDiff\CodeDiff.vcxproj", "{76B78B92-7357-CC48-A34A-6F03FA847A2A}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CodeDiffTests", "CodeDiffTests\CodeDiffTests.vcxproj", "{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Libraries", "Libraries", "{5C3F0E8A-6B2D-4C1E-9A7F-3D2B1E0C4A51}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "WTLHelper", "wtlhelper\WTLHelper\WTLHelper.vcxproj", "{AE53419F-A769-4548-8E15-E311904DF7DF}"
@@ -57,6 +59,14 @@ Global
 		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Release|ARM64.ActiveCfg = Release|x64
 		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Release|x64.ActiveCfg = Release|x64
 		{8D13D037-B587-442B-AD17-F42ACF5E7812}.Release|x64.Build.0 = Release|x64
+		{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}.Debug|ARM64.Build.0 = Debug|ARM64
+		{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}.Debug|x64.ActiveCfg = Debug|x64
+		{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}.Debug|x64.Build.0 = Debug|x64
+		{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}.Release|ARM64.ActiveCfg = Release|ARM64
+		{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}.Release|ARM64.Build.0 = Release|ARM64
+		{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}.Release|x64.ActiveCfg = Release|x64
+		{3B1F7C52-9E44-4A8B-B7D2-6C0E5A91F3D4}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

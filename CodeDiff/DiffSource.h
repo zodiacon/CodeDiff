@@ -83,6 +83,10 @@ struct FileEntry {
 	FileEntry Swapped() const;				// the other way around: added is deleted, + is -
 };
 
+// the posted comment (of a submitted review's) that is a pending thread's, or nullptr: by file and line, or, as GitHub
+// lists a review's comments without their lines, by file and text (line breaks and trailing space aside)
+PostedComment* FindPostedComment(std::vector<PostedComment>& posted, FileEntry const& file, ReviewThread const& thread);
+
 // a pending comment of a review: its file and what it says where
 struct PendingComment {
 	FileEntry File;

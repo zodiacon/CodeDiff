@@ -1010,27 +1010,13 @@ LRESULT CCompareView::OnReviewDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	}
 	if (result->Generation != m_Generation)
 		return 0;
-	// the pending comments are posted: each with its posted one, else as it was written. A review's comments as GitHub
-	// lists them have no line or side (only the old diff position): matched by file and text (the line where it has one)
-	auto normalized = [](std::wstring text) {
-		std::erase(text, L'');
-		while (!text.empty() && iswspace(text.back()))
-			text.pop_back();
-		return text;
-		};
+	// the pending comments are posted: each with its posted one, else as it was written
 	for (auto& file : m_Files) {
 		for (auto& thread : file.Threads) {
 			if (!thread.Pending)
 				continue;
-			auto body = normalized(thread.PendingBody);
-			auto posted = std::find_if(result->Posted.begin(), result->Posted.end(), [&](auto& p) {
-				if (!p.Id || (p.Path != file.GetPath() && p.Path != file.OldPath))
-					return false;
-				if (p.Line)
-					return p.Right == thread.Right && p.Line == thread.Line;
-				return normalized(p.Comment.Body) == body;
-				});
-			if (posted != result->Posted.end()) {
+			auto posted = FindPostedComment(result->Posted, file, thread);
+			if (posted) {
 				thread.Id = posted->Id;
 				thread.Comments.push_back(posted->Comment);
 				posted->Id = 0;	// matched

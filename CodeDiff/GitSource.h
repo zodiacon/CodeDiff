@@ -24,6 +24,9 @@ public:
 
 	// a folder in a git work tree (git rev-parse --show-toplevel answers)
 	static bool IsRepository(std::wstring const& folder);
+	// git diff --name-status -z's output: the files with their statuses, the refs on the sides they're on
+	static std::vector<FileEntry> ParseNameStatus(std::string const& output, std::wstring const& oldRef, std::wstring const& newRef);
+	static constexpr PCWSTR WorkTree = L":worktree";	// a FileEntry's ref for the working tree's side
 
 private:
 	// runs git in dir with the arguments; its output, or false with git's message in error

@@ -32,17 +32,22 @@ namespace Strings {
 		return result;
 	}
 
+	// %XX runs are UTF-8 bytes; the other characters stay as they are (a surrogate pair isn't split)
 	inline std::wstring UrlDecode(std::wstring_view text) {
-		std::string bytes;
+		std::wstring result;
+		std::string bytes;	// the run of %XX being decoded
 		for (size_t i = 0; i < text.size(); i++) {
 			if (text[i] == L'%' && i + 2 < text.size() && iswxdigit(text[i + 1]) && iswxdigit(text[i + 2])) {
 				bytes += (char)std::stoi(std::wstring(text.substr(i + 1, 2)), nullptr, 16);
 				i += 2;
+				continue;
 			}
-			else {
-				bytes += ToUtf8(text.substr(i, 1));
+			if (!bytes.empty()) {
+				result += FromUtf8(bytes);
+				bytes.clear();
 			}
+			result += text[i];
 		}
-		return FromUtf8(bytes);
+		return result + FromUtf8(bytes);
 	}
 }

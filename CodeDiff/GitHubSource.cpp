@@ -329,6 +329,10 @@ bool GitHubSource::ListCompare(SourceListing& listing, std::atomic<int>& progres
 	return true;
 }
 
+FileEntry GitHubSource::ToFileEntry(json const& item, std::wstring const& oldRef, std::wstring const& newRef) {
+	return ToFile(item, oldRef, newRef);
+}
+
 void GitHubSource::AttachReviewComments(std::vector<FileEntry>& files, std::vector<json> const& comments) {
 	// threads by their first comment's id (a reply's in_reply_to_id is the first's), in the order GitHub gave them
 	struct Thread {
