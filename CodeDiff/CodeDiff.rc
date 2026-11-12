@@ -75,6 +75,10 @@ BEGIN
         MENUITEM "Copy &Unified Diff\tCtrl+Shift+C", ID_EDIT_COPYDIFF
         MENUITEM "Copy Unified Diff of All &Files", ID_EDIT_COPYALLDIFF
         MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F",            ID_EDIT_FIND
+        MENUITEM "Find &Next\tF3",              ID_EDIT_FINDNEXT
+        MENUITEM "Find Pre&vious\tShift+F3",    ID_EDIT_FINDPREV
+        MENUITEM SEPARATOR
         MENUITEM "Copy Change to &Right\tAlt+Right", ID_EDIT_MERGETORIGHT
         MENUITEM "Copy Change to &Left\tAlt+Left", ID_EDIT_MERGETOLEFT
         MENUITEM SEPARATOR
@@ -289,6 +293,9 @@ BEGIN
     "S",            ID_FILE_SAVE,           VIRTKEY, CONTROL
     "S",            ID_FILE_SAVEPATCH,      VIRTKEY, SHIFT, CONTROL
     "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL
+    "F",            ID_EDIT_FIND,           VIRTKEY, CONTROL
+    VK_F3,          ID_EDIT_FINDNEXT,       VIRTKEY
+    VK_F3,          ID_EDIT_FINDPREV,       VIRTKEY, SHIFT
     VK_F5,          ID_FILE_RELOAD,         VIRTKEY 
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
     VK_INSERT,      ID_EDIT_COPY,           VIRTKEY, CONTROL
@@ -390,6 +397,9 @@ BEGIN
     ID_FILE_SAVEPATCH       "Save the differences as a unified diff\nSave Patch (Ctrl+Shift+S)"
     ID_EDIT_MERGETORIGHT    "Copy the caret's change from the left side over the right\nCopy Change to Right (Alt+Right)"
     ID_FILE_SAVEALLPATCH    "Save a patch of every changed file of the comparison\nSave Patch for All Files"
+    ID_EDIT_FIND            "Find text in the diff (or the overview)\nFind (Ctrl+F)"
+    ID_EDIT_FINDNEXT        "Find the next match\nFind Next (F3)"
+    ID_EDIT_FINDPREV        "Find the previous match\nFind Previous (Shift+F3)"
     ID_EDIT_COPYALLDIFF     "Copy the unified diff of every changed file of the comparison\nCopy Unified Diff of All Files"
     ID_EDIT_MERGETOLEFT     "Copy the caret's change from the right side over the left\nCopy Change to Left (Alt+Left)"
     ID_EDIT_COPYDIFF        "Copy the differences as a unified diff\nCopy Unified Diff (Ctrl+Shift+C)"

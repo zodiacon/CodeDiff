@@ -59,6 +59,10 @@ public:
 		COMMAND_ID_HANDLER(ID_EDIT_COPY, OnEditCopy)
 		COMMAND_ID_HANDLER(ID_EDIT_COPYDIFF, OnEditCopyDiff)
 		COMMAND_ID_HANDLER(ID_EDIT_ADDCOMMENT, OnEditAddComment)
+		COMMAND_ID_HANDLER(ID_EDIT_FIND, OnEditFind)
+		COMMAND_ID_HANDLER(ID_EDIT_FINDNEXT, OnEditFindNext)
+		COMMAND_ID_HANDLER(ID_EDIT_FINDPREV, OnEditFindNext)
+		MESSAGE_HANDLER(s_FindMessage, OnFindMessage)
 		COMMAND_ID_HANDLER(ID_EDIT_SUBMITREVIEW, OnEditSubmitReview)
 		MESSAGE_HANDLER(WM_CLOSE, OnClose)
 		NOTIFY_CODE_HANDLER(TBVN_TABCLOSEBTN, OnTabCloseButton)
@@ -111,6 +115,10 @@ private:
 	LRESULT OnEditCopy(WORD, WORD, HWND, BOOL&);
 	LRESULT OnEditCopyDiff(WORD, WORD, HWND, BOOL&);
 	LRESULT OnEditAddComment(WORD, WORD, HWND, BOOL&);
+	LRESULT OnEditFind(WORD, WORD, HWND, BOOL&);
+	LRESULT OnEditFindNext(WORD, WORD, HWND, BOOL&);
+	LRESULT OnFindMessage(UINT, WPARAM, LPARAM, BOOL&);
+	void DoFind(bool up);
 	LRESULT OnEditSubmitReview(WORD, WORD, HWND, BOOL&);
 	LRESULT OnClose(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnTabCloseButton(int, LPNMHDR, BOOL&);
@@ -149,4 +157,11 @@ private:
 	std::wstring m_StatusTexts[6];
 	std::wstring m_Title;
 	std::wstring m_LastFolders[2];	// the dialog starts with them
+
+	// Edit > Find: the common Find dialog (modeless), what it looks for and how; every match is shaded while it's open
+	inline static const UINT s_FindMessage = ::RegisterWindowMessageW(FINDMSGSTRINGW);
+	FINDREPLACEW m_Find{};
+	WCHAR m_FindText[256]{};
+	DWORD m_FindFlags{ FR_DOWN };
+	HWND m_FindDialog{ nullptr };
 };

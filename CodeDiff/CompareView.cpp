@@ -306,6 +306,31 @@ bool CCompareView::Save() {
 // The whole patch
 //
 
+//
+// Finding
+//
+
+bool CCompareView::Find(std::wstring const& text, UINT flags) {
+	if (text.empty())
+		return false;
+	if (m_ShowingOverview)
+		return m_Overview.Find(text.c_str(), flags) != FALSE;
+	return HasFile() && m_Diff.Find(text.c_str(), flags) != FALSE;
+}
+
+void CCompareView::Highlight(std::wstring const& text, UINT flags) {
+	// both: the overview's and the diff's (the one not shown, when it's shown again)
+	m_Diff.HighlightAll(text.empty() ? nullptr : text.c_str(), flags);
+	m_Overview.HighlightAll(text.empty() ? nullptr : text.c_str(), flags);
+}
+
+std::wstring CCompareView::GetFindText() const {
+	auto text = m_ShowingOverview ? m_Overview.GetSelectedText() : m_Diff.GetSelectedText();
+	if (text.IsEmpty() || text.FindOneOf(L"\r\n") >= 0 || text.GetLength() > 200)
+		return {};
+	return (PCWSTR)text;
+}
+
 bool CCompareView::CanMakeWholePatch() const {
 	return m_Source && !m_Source->IsSingleFile() && !m_Scanning && !m_Patching && !m_Order.empty();
 }

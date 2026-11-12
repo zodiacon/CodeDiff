@@ -52,6 +52,12 @@ public:
 
 	// a patch of every changed file (not just the one shown): their sides read on a worker, diffed exactly (no
 	// ignoring), then saved to the path, or copied (path empty)
+	// finding (DFVFF_* flags; the overview's are MarkdownView's, the same values): the next match in the diff or the
+	// overview shown, and every match shaded (highlight) or none (text empty)
+	bool Find(std::wstring const& text, UINT flags);
+	void Highlight(std::wstring const& text, UINT flags);
+	std::wstring GetFindText() const;	// the selection, if it's on one line: what to look for
+
 	bool CanMakeWholePatch() const;
 	void MakeWholePatch(std::wstring const& savePath);
 	std::wstring GetWholePatchName() const;

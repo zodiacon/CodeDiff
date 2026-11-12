@@ -80,6 +80,8 @@
 #define ID_EDIT_MERGETOLEFT             32831
 #define ID_FILE_SAVEALLPATCH            32832
 #define ID_EDIT_COPYALLDIFF             32833
+#define ID_EDIT_FINDNEXT                32834
+#define ID_EDIT_FINDPREV                32835
 #define ID_PANE_CHANGE                  32900
 #define ID_PANE_LINES                   32901
 #define ID_PANE_ENCODING                32902
@@ -91,7 +93,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        212
-#define _APS_NEXT_COMMAND_VALUE         32834
+#define _APS_NEXT_COMMAND_VALUE         32836
 #define _APS_NEXT_CONTROL_VALUE         1023
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

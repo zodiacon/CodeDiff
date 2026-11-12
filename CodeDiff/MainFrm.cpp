@@ -43,7 +43,7 @@ namespace {
 	// the commands that need a comparison to act on
 	const UINT s_ViewCommands[] = {
 		ID_FILE_RELOAD, ID_FILE_SAVEPATCH, ID_EDIT_COPY, ID_EDIT_COPYDIFF, ID_VIEW_EXPANDALL,
-		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_FILE_SAVE, ID_EDIT_UNDO, ID_EDIT_MERGETORIGHT, ID_EDIT_MERGETOLEFT, ID_FILE_SAVEALLPATCH, ID_EDIT_COPYALLDIFF, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
+		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_EDIT_FIND, ID_EDIT_FINDNEXT, ID_EDIT_FINDPREV, ID_FILE_SAVE, ID_EDIT_UNDO, ID_EDIT_MERGETORIGHT, ID_EDIT_MERGETOLEFT, ID_FILE_SAVEALLPATCH, ID_EDIT_COPYALLDIFF, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
 		ID_WINDOW_CLOSE_ALL,
 	};
 
@@ -53,6 +53,9 @@ namespace {
 }
 
 BOOL CMainFrame::PreTranslateMessage(MSG* pMsg) {
+	// the Find dialog's keys (Tab, Enter, Esc) are its own
+	if (m_FindDialog && ::IsDialogMessageW(m_FindDialog, pMsg))
+		return TRUE;
 	// typing in a comment's box: the keys are the box's (Ctrl+C, Ctrl+Z, F7...), not the menu's shortcuts
 	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST) {
 		// an edit control, or a superclass of one (ATL's contained windows register "ATL:Edit"-like names)
@@ -485,6 +488,68 @@ LRESULT CMainFrame::OnEditAddComment(WORD, WORD, HWND, BOOL&) {
 	if (auto view = GetActiveView(); !view || !view->CanComment() || !view->Diff().StartComment())
 		::MessageBeep(MB_OK);
 	return 0;
+}
+
+//
+// Finding
+//
+
+LRESULT CMainFrame::OnEditFind(WORD, WORD, HWND, BOOL&) {
+	if (m_FindDialog) {
+		::SetActiveWindow(m_FindDialog);
+		return 0;
+	}
+	// the selection, if it's on one line, to look for
+	if (auto view = GetActiveView()) {
+		if (auto text = view->GetFindText(); !text.empty())
+			wcsncpy_s(m_FindText, text.c_str(), _TRUNCATE);
+	}
+	m_Find = { sizeof(m_Find) };
+	m_Find.hwndOwner = m_hWnd;
+	m_Find.lpstrFindWhat = m_FindText;
+	m_Find.wFindWhatLen = (WORD)_countof(m_FindText);
+	m_Find.Flags = m_FindFlags;
+	m_FindDialog = ::FindTextW(&m_Find);
+	return 0;
+}
+
+LRESULT CMainFrame::OnEditFindNext(WORD, WORD id, HWND, BOOL&) {
+	if (!*m_FindText) {
+		BOOL handled;
+		return OnEditFind(0, ID_EDIT_FIND, nullptr, handled);
+	}
+	DoFind(id == ID_EDIT_FINDPREV);
+	return 0;
+}
+
+LRESULT CMainFrame::OnFindMessage(UINT, WPARAM, LPARAM lParam, BOOL&) {
+	auto find = reinterpret_cast<FINDREPLACEW*>(lParam);
+	if (find->Flags & FR_DIALOGTERM) {
+		// closed: the shading goes
+		m_FindDialog = nullptr;
+		for (int i = 0; i < m_Tabs.GetPageCount(); i++)
+			static_cast<CCompareView*>(m_Tabs.GetPageData(i))->Highlight(L"", 0);
+		return 0;
+	}
+	m_FindFlags = find->Flags & (FR_MATCHCASE | FR_WHOLEWORD | FR_DOWN);
+	if (find->Flags & FR_FINDNEXT)
+		DoFind((find->Flags & FR_DOWN) == 0);
+	return 0;
+}
+
+void CMainFrame::DoFind(bool up) {
+	auto view = GetActiveView();
+	if (!view || !*m_FindText)
+		return;
+	UINT flags = (m_FindFlags & FR_MATCHCASE ? DFVFF_MATCHCASE : 0) | (m_FindFlags & FR_WHOLEWORD ? DFVFF_WHOLEWORD : 0);
+	// every match shaded while the dialog is open
+	if (m_FindDialog)
+		view->Highlight(m_FindText, flags);
+	if (!view->Find(m_FindText, flags | (up ? DFVFF_UP : 0))) {
+		::MessageBeep(MB_OK);
+		m_StatusBar.SetPaneText(ID_DEFAULT_PANE, std::format(L"Not found: {}", m_FindText).c_str());
+		m_StatusTexts[0].clear();	// set again on the next idle
+	}
 }
 
 LRESULT CMainFrame::OnFileSaveAllPatch(WORD, WORD, HWND, BOOL&) {
