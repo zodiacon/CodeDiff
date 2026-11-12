@@ -3,6 +3,8 @@
 #include "CompareView.h"
 #include "AppSettings.h"
 #include "SubmitReviewDlg.h"
+#include "Patch.h"
+#include <ClipboardHelper.h>
 #include <map>
 #include <shellapi.h>
 
@@ -77,6 +79,9 @@ LRESULT CCompareView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 	UpdateTreeColors();
 
 	m_Diff.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPCHILDREN);
+	// never shown: makes the whole patch's diffs, exact and on this thread whatever the size
+	m_PatchDiff.Create(m_hWnd, rcDefault, nullptr, WS_CHILD);
+	m_PatchDiff.SetBackgroundThreshold(SIZE_MAX);
 	// in the right pane in place of the diff, when the overview is selected
 	m_Overview.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_TABSTOP | WS_CLIPCHILDREN | MDVS_CENTERED);
 	auto icon = DpiHelper::SmallIconSize(m_hWnd) * 2;	// the diff scales it to the row
@@ -98,7 +103,7 @@ LRESULT CCompareView::OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 	m_Worker.reset();
 	m_PostWorker.reset();
 	MSG msg;
-	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_REVIEWDONE, PM_REMOVE)) {
+	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_PATCHDONE, PM_REMOVE)) {
 		if (msg.message == WM_ENUMDONE)
 			delete reinterpret_cast<EnumResult*>(msg.lParam);
 		else if (msg.message == WM_LOADDONE)
@@ -107,6 +112,8 @@ LRESULT CCompareView::OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 			delete reinterpret_cast<PostResultData*>(msg.lParam);
 		else if (msg.message == WM_REVIEWDONE)
 			delete reinterpret_cast<ReviewResult*>(msg.lParam);
+		else if (msg.message == WM_PATCHDONE)
+			delete reinterpret_cast<PatchResult*>(msg.lParam);
 	}
 	bHandled = FALSE;
 	return 0;
@@ -293,6 +300,118 @@ bool CCompareView::Save() {
 	}
 	m_Tree.Invalidate();
 	return true;
+}
+
+//
+// The whole patch
+//
+
+bool CCompareView::CanMakeWholePatch() const {
+	return m_Source && !m_Source->IsSingleFile() && !m_Scanning && !m_Patching && !m_Order.empty();
+}
+
+std::wstring CCompareView::GetWholePatchName() const {
+	auto title = !m_Title.empty() ? m_Title : m_Source ? m_Source->GetTitle() : L"";
+	return Patch::FileName(title);
+}
+
+void CCompareView::MakeWholePatch(std::wstring const& savePath) {
+	if (!CanMakeWholePatch())
+		return;
+	// the changed files, in the tree's order (the identical ones listed have nothing to say)
+	std::vector<FileEntry> files;
+	for (auto index : m_Order)
+		if (m_Files[index].Status != FileStatus::Identical)
+			files.push_back(m_Files[index]);
+	if (files.empty()) {
+		AtlMessageBox(GetTopLevelParent(), L"No files differ: there's nothing for a patch.", IDS_TITLE, MB_ICONINFORMATION);
+		return;
+	}
+	m_Patching = true;
+	m_PatchTotal = (int)files.size();
+	m_PatchProgress = std::make_shared<std::atomic<int>>(0);
+	auto source = m_Source;
+	auto progress = m_PatchProgress;
+	HWND hWnd = m_hWnd;
+	// on the posting worker: showing another file doesn't stop it
+	m_PostWorker->Post([=](std::stop_token stop) {
+		auto result = std::make_unique<PatchResult>();
+		result->Source = source;
+		result->SavePath = savePath;
+		for (auto& file : files) {
+			PatchFile entry;
+			entry.File = file;
+			entry.Ok = source->LoadText(file, false, entry.Texts[0], stop, entry.Error)
+				&& source->LoadText(file, true, entry.Texts[1], stop, entry.Error);
+			if (stop.stop_requested())
+				return;
+			result->Files.push_back(std::move(entry));
+			(*progress)++;
+		}
+		CCompareView::PostResult(hWnd, WM_PATCHDONE, std::move(result));
+		});
+}
+
+LRESULT CCompareView::OnPatchDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
+	std::unique_ptr<PatchResult> result(reinterpret_cast<PatchResult*>(lParam));
+	m_Patching = false;
+	std::wstring patch;
+	int count = 0, binary = 0, unread = 0;
+	for (auto& f : result->Files) {
+		auto& file = f.File;
+		auto oldPath = file.HasSide(false) ? result->Source->GetPatchPath(file, false) : L"";
+		auto newPath = file.HasSide(true) ? result->Source->GetPatchPath(file, true) : L"";
+		bool isBinary = f.Ok && (f.Texts[0].Binary || f.Texts[1].Binary);
+		ATL::CString unified;
+		if (f.Ok && !isBinary) {
+			auto& left = f.Texts[0].Text;
+			auto& right = f.Texts[1].Text;
+			m_PatchDiff.SetTexts(left.c_str(), right.c_str(), (int)left.size(), (int)right.size());
+			unified = m_PatchDiff.GetUnifiedDiff(3, Patch::SideName(oldPath, false).c_str(), Patch::SideName(newPath, true).c_str());
+		}
+		auto entry = Patch::Entry(oldPath, newPath, file.Status, std::wstring_view(unified, unified.GetLength()), isBinary,
+			f.Ok ? L"" : f.Error);
+		if (entry.empty())
+			continue;
+		patch += entry;
+		count += f.Ok ? 1 : 0;
+		binary += isBinary ? 1 : 0;
+		unread += f.Ok ? 0 : 1;
+	}
+	m_PatchDiff.SetTexts(L"", L"", 0, 0);
+
+	if (patch.empty()) {
+		AtlMessageBox(GetTopLevelParent(), L"No files differ: there's nothing for a patch.", IDS_TITLE, MB_ICONINFORMATION);
+		return 0;
+	}
+	auto summary = std::format(L"{} file{}", count, count == 1 ? L"" : L"s");
+	if (binary)
+		summary += std::format(L", {} of them binary (noted, not diffed)", binary);
+	if (unread)
+		summary += std::format(L"; {} couldn't be read (noted with #)", unread);
+
+	if (result->SavePath.empty()) {
+		// the clipboard's text has CR LF
+		std::wstring text;
+		text.reserve(patch.size() + patch.size() / 32);
+		for (auto c : patch) {
+			if (c == L'\n')
+				text += L'\r';
+			text += c;
+		}
+		ClipboardHelper::CopyText(m_hWnd, ATL::CString(text.c_str(), (int)text.size()));
+		AtlMessageBox(GetTopLevelParent(), (L"Copied the unified diff of " + summary + L".").c_str(), IDS_TITLE, MB_ICONINFORMATION);
+		return 0;
+	}
+	std::string bytes;
+	TextDecoder::Encode(patch, TextEncoding::Utf8, bytes);
+	std::wstring error;
+	if (!TextDecoder::WriteFile(result->SavePath.c_str(), bytes, error)) {
+		AtlMessageBox(GetTopLevelParent(), std::format(L"{}\n\nwasn't saved: {}", result->SavePath, error).c_str(), IDS_TITLE, MB_ICONERROR);
+		return 0;
+	}
+	AtlMessageBox(GetTopLevelParent(), std::format(L"Saved the patch of {} to\n{}", summary, result->SavePath).c_str(), IDS_TITLE, MB_ICONINFORMATION);
+	return 0;
 }
 
 LRESULT CCompareView::OnDiffDone(int, LPNMHDR, BOOL&) {
@@ -1389,6 +1508,9 @@ void CCompareView::GetStatusTexts(std::wstring (&texts)[StatusCount]) const {
 
 	if (m_Scanning) {
 		texts[StatusFile] = std::format(L"Listing: {} files", m_Progress ? m_Progress->load() : 0);
+	}
+	else if (m_Patching) {
+		texts[StatusFile] = std::format(L"Patch: {} of {} files", m_PatchProgress ? m_PatchProgress->load() : 0, m_PatchTotal);
 	}
 	else if (!single) {
 		int row = GetCurrentRow();

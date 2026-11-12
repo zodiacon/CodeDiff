@@ -14,6 +14,7 @@
 #include "ProcessRunner.h"
 #include "StringHelpers.h"
 #include "LocalSources.h"
+#include "Patch.h"
 #include <cstdio>
 
 CAppModule _Module;
@@ -576,6 +577,46 @@ TEST(GitHub_NextLink) {
 		L"https://api.github.com/x?page=3");
 	CHECK_STR(GetNextLink(L"<https://api.github.com/x?page=1>; rel=\"first\""), L"");
 	CHECK_STR(GetNextLink(L""), L"");
+}
+
+// ---- Patches ----------------------------------------------------------------------------------------
+
+TEST(Patch_Entries) {
+	// a changed file: git's header, then the unified diff with LF
+	CHECK_STR(Patch::Entry(L"src/a.txt", L"src/a.txt", FileStatus::Modified,
+		L"--- a/src/a.txt\r\n+++ b/src/a.txt\r\n@@ -1 +1 @@\r\n-x\r\n+y\r\n", false, L""),
+		L"diff --git a/src/a.txt b/src/a.txt\n--- a/src/a.txt\n+++ b/src/a.txt\n@@ -1 +1 @@\n-x\n+y\n");
+	// new and deleted: both sides named in the header, the mode line, /dev/null in the diff
+	auto added = Patch::Entry(L"", L"n.txt", FileStatus::Added, L"--- /dev/null\r\n+++ b/n.txt\r\n@@ -0,0 +1 @@\r\n+new\r\n", false, L"");
+	CHECK_STR(added, L"diff --git a/n.txt b/n.txt\nnew file mode 100644\n--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1 @@\n+new\n");
+	auto deleted = Patch::Entry(L"d.txt", L"", FileStatus::Deleted, L"--- a/d.txt\r\n+++ /dev/null\r\n@@ -1 +0,0 @@\r\n-old\r\n", false, L"");
+	CHECK(deleted.starts_with(L"diff --git a/d.txt b/d.txt\ndeleted file mode 100644\n--- a/d.txt\n"));
+	// renamed: as is, and changed too
+	CHECK_STR(Patch::Entry(L"o.txt", L"n.txt", FileStatus::Renamed, L"", false, L""),
+		L"diff --git a/o.txt b/n.txt\nsimilarity index 100%\nrename from o.txt\nrename to n.txt\n");
+	auto renamed = Patch::Entry(L"o.txt", L"n.txt", FileStatus::Renamed, L"--- a/o.txt\r\n+++ b/n.txt\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n", false, L"");
+	CHECK(renamed.starts_with(L"diff --git a/o.txt b/n.txt\nrename from o.txt\nrename to n.txt\n--- a/o.txt\n"));
+	// binary: a note git apply and patch skip
+	CHECK_STR(Patch::Entry(L"i.png", L"i.png", FileStatus::Modified, L"", true, L""), L"# i.png: binary, changed, not in the patch\n");
+	CHECK_STR(Patch::Entry(L"", L"i.png", FileStatus::Added, L"", true, L""), L"# i.png: binary, added, not in the patch\n");
+	CHECK_STR(Patch::Entry(L"i.png", L"", FileStatus::Deleted, L"", true, L""), L"# i.png: binary, deleted, not in the patch\n");
+	// the same texts: nothing; not read: a note with the error's first line
+	CHECK(Patch::Entry(L"s.txt", L"s.txt", FileStatus::Modified, L"", false, L"").empty());
+	CHECK_STR(Patch::Entry(L"a.txt", L"a.txt", FileStatus::Modified, L"", false, L"Access is denied.\r\n\r\nmore"),
+		L"# a.txt: not read: Access is denied.\n");
+	// "\ No newline at end of file" lines go through as they are
+	CHECK_STR(Patch::ToLf(L"-x\r\n\\ No newline at end of file\r\n"), L"-x\n\\ No newline at end of file\n");
+	CHECK_STR(Patch::SideName(L"p", false), L"a/p");
+	CHECK_STR(Patch::SideName(L"p", true), L"b/p");
+	CHECK_STR(Patch::SideName(L"", true), L"/dev/null");
+}
+
+TEST(Patch_FileNames) {
+	CHECK_STR(Patch::FileName(L"wil#674"), L"wil#674.patch");
+	CHECK_STR(Patch::FileName(L"repo main...feature/x"), L"repo main...feature_x.patch");
+	CHECK_STR(Patch::FileName(LR"(L\ <-> R\)"), L"L_ _-_ R_.patch");
+	CHECK_STR(Patch::FileName(L"x. "), L"x.patch");
+	CHECK_STR(Patch::FileName(L""), L"changes.patch");
 }
 
 // ---- Strings and command lines ------------------------------------------------------------------

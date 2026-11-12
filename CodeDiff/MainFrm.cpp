@@ -14,6 +14,7 @@
 #include "GitHubDlgs.h"
 #include "GitSource.h"
 #include "GitCompareDlg.h"
+#include "Patch.h"
 #include <ClipboardHelper.h>
 
 namespace {
@@ -42,7 +43,7 @@ namespace {
 	// the commands that need a comparison to act on
 	const UINT s_ViewCommands[] = {
 		ID_FILE_RELOAD, ID_FILE_SAVEPATCH, ID_EDIT_COPY, ID_EDIT_COPYDIFF, ID_VIEW_EXPANDALL,
-		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_FILE_SAVE, ID_EDIT_UNDO, ID_EDIT_MERGETORIGHT, ID_EDIT_MERGETOLEFT, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
+		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_FILE_SAVE, ID_EDIT_UNDO, ID_EDIT_MERGETORIGHT, ID_EDIT_MERGETOLEFT, ID_FILE_SAVEALLPATCH, ID_EDIT_COPYALLDIFF, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
 		ID_WINDOW_CLOSE_ALL,
 	};
 
@@ -85,6 +86,8 @@ BOOL CMainFrame::OnIdle() {
 		UIEnable(ID_EDIT_ADDCOMMENT, view->CanComment());
 		UIEnable(ID_EDIT_SUBMITREVIEW, view->CanReview());
 		UIEnable(ID_FILE_SAVE, view->IsModified());
+		UIEnable(ID_FILE_SAVEALLPATCH, view->CanMakeWholePatch());
+		UIEnable(ID_EDIT_COPYALLDIFF, view->CanMakeWholePatch());
 		UIEnable(ID_EDIT_UNDO, view->CanUndo());
 		UIEnable(ID_EDIT_MERGETORIGHT, view->CanMerge(true));
 		UIEnable(ID_EDIT_MERGETOLEFT, view->CanMerge(false));
@@ -461,7 +464,9 @@ LRESULT CMainFrame::OnFileSavePatch(WORD, WORD, HWND, BOOL&) {
 	CString path;
 	dlg.GetFilePath(path);
 
-	CStringA utf8(CW2A(view->GetUnifiedDiff(), CP_UTF8));
+	// LF line breaks: git apply would take a CR as part of the line
+	auto unified = view->GetUnifiedDiff();
+	CStringA utf8(CW2A(Patch::ToLf(std::wstring_view(unified, unified.GetLength())).c_str(), CP_UTF8));
 	CAtlFile file;
 	DWORD written = 0;
 	if (FAILED(file.Create(path, GENERIC_WRITE, 0, CREATE_ALWAYS)) || FAILED(file.Write(utf8.GetString(), utf8.GetLength(), &written)))
@@ -479,6 +484,29 @@ LRESULT CMainFrame::OnEditAddComment(WORD, WORD, HWND, BOOL&) {
 	// as the gutter's "+": the caret's line, or the selection's lines
 	if (auto view = GetActiveView(); !view || !view->CanComment() || !view->Diff().StartComment())
 		::MessageBeep(MB_OK);
+	return 0;
+}
+
+LRESULT CMainFrame::OnFileSaveAllPatch(WORD, WORD, HWND, BOOL&) {
+	auto view = GetActiveView();
+	if (!view || !view->CanMakeWholePatch())
+		return 0;
+	static const COMDLG_FILTERSPEC filters[] = {
+		{ L"Patch Files (*.patch;*.diff)", L"*.patch;*.diff" },
+		{ L"All Files", L"*.*" },
+	};
+	CShellFileSaveDialog dlg(view->GetWholePatchName().c_str(), FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM, L"patch", filters, _countof(filters));
+	if (dlg.DoModal(m_hWnd) != IDOK)
+		return 0;
+	CString path;
+	dlg.GetFilePath(path);
+	view->MakeWholePatch((PCWSTR)path);
+	return 0;
+}
+
+LRESULT CMainFrame::OnEditCopyAllDiff(WORD, WORD, HWND, BOOL&) {
+	if (auto view = GetActiveView(); view && view->CanMakeWholePatch())
+		view->MakeWholePatch(L"");
 	return 0;
 }
 

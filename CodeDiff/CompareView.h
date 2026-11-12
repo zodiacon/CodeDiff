@@ -50,6 +50,12 @@ public:
 	bool Undo();
 	bool Save();						// the modified sides; false if one wasn't saved (canceled or failed)
 
+	// a patch of every changed file (not just the one shown): their sides read on a worker, diffed exactly (no
+	// ignoring), then saved to the path, or copied (path empty)
+	bool CanMakeWholePatch() const;
+	void MakeWholePatch(std::wstring const& savePath);
+	std::wstring GetWholePatchName() const;
+
 	CDiffViewCtrl& Diff() {
 		return m_Diff;
 	}
@@ -76,6 +82,7 @@ public:
 		MESSAGE_HANDLER(WM_THREADCANCEL, OnThreadCancelled)
 		MESSAGE_HANDLER(WM_SHOWTHREAD, OnShowThread)
 		MESSAGE_HANDLER(WM_REVIEWDONE, OnReviewDone)
+		MESSAGE_HANDLER(WM_PATCHDONE, OnPatchDone)
 		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
@@ -99,6 +106,7 @@ private:
 	static constexpr UINT WM_THREADCANCEL = WM_APP + 4;	// wParam: the thread's key
 	static constexpr UINT WM_SHOWTHREAD = WM_APP + 5;	// wParam: the thread's key: scrolled into view
 	static constexpr UINT WM_REVIEWDONE = WM_APP + 6;	// lParam: ReviewResult*
+	static constexpr UINT WM_PATCHDONE = WM_APP + 7;	// lParam: PatchResult*
 
 	enum class Column { Name, Status, Changes, Comments, _Count };
 	// the tree item of the overview (a folder's LPARAM is -1 - index, a file's its index)
@@ -125,6 +133,17 @@ private:
 		bool Ok;
 		std::vector<PostedComment> Posted;
 		std::wstring Error;
+	};
+	struct PatchFile {
+		FileEntry File;
+		bool Ok{ false };
+		DecodedText Texts[2];
+		std::wstring Error;
+	};
+	struct PatchResult {
+		std::shared_ptr<IDiffSource> Source;	// what the files are of (the view's may have been swapped since)
+		std::wstring SavePath;					// empty: to the clipboard
+		std::vector<PatchFile> Files;
 	};
 	struct LoadResult {
 		int Request;
@@ -161,6 +180,7 @@ private:
 	LRESULT OnThreadCancelled(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnShowThread(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnReviewDone(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnPatchDone(UINT, WPARAM, LPARAM, BOOL&);
 
 	// CThreadWindow::IOwner
 	void OnThreadDraft(UINT key, std::wstring const& text) override;
@@ -256,6 +276,11 @@ private:
 	UINT m_FocusKey{ 0 };				// the thread whose box gets the focus when its window is made
 	int m_Generation{ 0 };				// of m_Files: a listing replaces them
 	bool m_Submitting{ false };			// a review is being sent
+	// the whole patch: being made, and how far (the files read)
+	CDiffViewCtrl m_PatchDiff;			// hidden: diffs each file for the patch, without the view's options
+	bool m_Patching{ false };
+	int m_PatchTotal{ 0 };
+	std::shared_ptr<std::atomic<int>> m_PatchProgress;
 	std::unique_ptr<BackgroundWorker> m_PostWorker;	// posting comments: not canceled by showing another file
 	HICON m_CommentIcon{ nullptr };
 

@@ -86,6 +86,7 @@
     <ClCompile Include="..\CodeDiff\GitSource.cpp" />
     <ClCompile Include="..\CodeDiff\HttpClient.cpp" />
     <ClCompile Include="..\CodeDiff\LocalSources.cpp" />
+    <ClCompile Include="..\CodeDiff\Patch.cpp" />
     <ClCompile Include="..\CodeDiff\ProcessRunner.cpp" />
     <ClCompile Include="..\CodeDiff\SyntaxHighlighter.cpp" />
     <ClCompile Include="..\CodeDiff\TextDecoder.cpp" />

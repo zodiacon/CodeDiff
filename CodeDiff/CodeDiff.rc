@@ -63,6 +63,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Save\tCtrl+S",               ID_FILE_SAVE
         MENUITEM "Save &Patch As...\tCtrl+Shift+S", ID_FILE_SAVEPATCH
+        MENUITEM "Save Patch for &All Files...", ID_FILE_SAVEALLPATCH
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_APP_EXIT
     END
@@ -72,6 +73,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Copy\tCtrl+C",               ID_EDIT_COPY
         MENUITEM "Copy &Unified Diff\tCtrl+Shift+C", ID_EDIT_COPYDIFF
+        MENUITEM "Copy Unified Diff of All &Files", ID_EDIT_COPYALLDIFF
         MENUITEM SEPARATOR
         MENUITEM "Copy Change to &Right\tAlt+Right", ID_EDIT_MERGETORIGHT
         MENUITEM "Copy Change to &Left\tAlt+Left", ID_EDIT_MERGETOLEFT
@@ -387,6 +389,8 @@ BEGIN
     ID_FILE_RELOAD          "Read the files again\nReload (F5)"
     ID_FILE_SAVEPATCH       "Save the differences as a unified diff\nSave Patch (Ctrl+Shift+S)"
     ID_EDIT_MERGETORIGHT    "Copy the caret's change from the left side over the right\nCopy Change to Right (Alt+Right)"
+    ID_FILE_SAVEALLPATCH    "Save a patch of every changed file of the comparison\nSave Patch for All Files"
+    ID_EDIT_COPYALLDIFF     "Copy the unified diff of every changed file of the comparison\nCopy Unified Diff of All Files"
     ID_EDIT_MERGETOLEFT     "Copy the caret's change from the right side over the left\nCopy Change to Left (Alt+Left)"
     ID_EDIT_COPYDIFF        "Copy the differences as a unified diff\nCopy Unified Diff (Ctrl+Shift+C)"
     ID_VIEW_SIDEBYSIDE      "Show the files side by side\nSide by Side"
