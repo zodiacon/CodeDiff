@@ -32,6 +32,27 @@ struct ReviewThread {
 	bool Editing{ false };	// a new comment, or a reply, is being written
 	bool Posting{ false };	// sent, no answer yet
 	std::wstring Draft;
+	bool Pending{ false };	// a new comment in the review being written, not sent yet
+	std::wstring PendingBody;	// what it says (Draft while it's edited again)
+};
+
+// a review's verdict (POST /pulls/{n}/reviews' event)
+enum class ReviewEvent {
+	Comment,
+	Approve,
+	RequestChanges,
+};
+
+// a pending comment of a review, for SubmitReview
+struct PendingComment;
+
+// a review's comment as posted: where (to match it with its pending one) and what
+struct PostedComment {
+	std::wstring Path;
+	bool Right{ true };
+	int Line{ 0 };
+	int64_t Id{ 0 };
+	ReviewComment Comment;
 };
 
 // what to post: a new thread on lines of a side, or a reply to a thread
@@ -60,6 +81,12 @@ struct FileEntry {
 		return !(right ? NewPath : OldPath).empty();
 	}
 	FileEntry Swapped() const;				// the other way around: added is deleted, + is -
+};
+
+// a pending comment of a review: its file and what it says where
+struct PendingComment {
+	FileEntry File;
+	CommentRequest Request;
 };
 
 // what listing found
@@ -102,6 +129,13 @@ public:
 		error = L"Comments can't be posted here.";
 		return false;
 	}
+	// on a worker thread: a review with its comments (new threads; replies are posted on their own) and verdict;
+	// the comments as posted
+	virtual bool SubmitReview(std::vector<PendingComment> const& comments, ReviewEvent event, std::wstring const& body,
+		std::vector<PostedComment>& posted, std::stop_token stop, std::wstring& error) const {
+		error = L"Reviews can't be submitted here.";
+		return false;
+	}
 };
 
 // Another source with its sides swapped: its files turned around (FileEntry::Swapped), its sides asked for the other way.
@@ -136,6 +170,19 @@ public:
 		auto turned = request;
 		turned.Right = !request.Right;
 		return m_Inner->PostComment(file.Swapped(), turned, posted, threadId, stop, error);
+	}
+	bool SubmitReview(std::vector<PendingComment> const& comments, ReviewEvent event, std::wstring const& body,
+		std::vector<PostedComment>& posted, std::stop_token stop, std::wstring& error) const override {
+		auto turned = comments;
+		for (auto& c : turned) {
+			c.File = c.File.Swapped();
+			c.Request.Right = !c.Request.Right;
+		}
+		if (!m_Inner->SubmitReview(turned, event, body, posted, stop, error))
+			return false;
+		for (auto& p : posted)
+			p.Right = !p.Right;
+		return true;
 	}
 
 private:

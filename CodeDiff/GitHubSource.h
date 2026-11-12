@@ -31,6 +31,9 @@ public:
 	// POST /pulls/{n}/comments (on the head commit's lines, or the merge base's for LEFT), or .../{id}/replies
 	bool PostComment(FileEntry const& file, CommentRequest const& request, ReviewComment& posted, int64_t& threadId,
 		std::stop_token stop, std::wstring& error) const override;
+	// POST /pulls/{n}/reviews with the comments, then its comments as posted (GET .../reviews/{id}/comments)
+	bool SubmitReview(std::vector<PendingComment> const& comments, ReviewEvent event, std::wstring const& body,
+		std::vector<PostedComment>& posted, std::stop_token stop, std::wstring& error) const override;
 
 	GitHubTarget const& GetTarget() const {
 		return m_Target;

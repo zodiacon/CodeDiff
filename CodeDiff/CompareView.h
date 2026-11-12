@@ -33,6 +33,12 @@ public:
 	bool NextThread(bool forward);
 	bool HasThreads() const;
 	bool CanComment() const;	// on the file shown (a pull request's)
+	// the review being written: its comments, in every file
+	int GetPendingCount() const;
+	bool CanReview() const;		// a pull request's, listed
+	void SubmitReview();		// asks for the verdict and a summary, and submits it
+	// pending comments would be lost (a reload, closing the tab): asks; false: keep them
+	bool ConfirmDiscard();
 
 	CDiffViewCtrl& Diff() {
 		return m_Diff;
@@ -59,6 +65,7 @@ public:
 		MESSAGE_HANDLER(WM_POSTDONE, OnPostDone)
 		MESSAGE_HANDLER(WM_THREADCANCEL, OnThreadCancelled)
 		MESSAGE_HANDLER(WM_SHOWTHREAD, OnShowThread)
+		MESSAGE_HANDLER(WM_REVIEWDONE, OnReviewDone)
 		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
@@ -80,6 +87,7 @@ private:
 	static constexpr UINT WM_POSTDONE = WM_APP + 3;	// lParam: PostResultData*
 	static constexpr UINT WM_THREADCANCEL = WM_APP + 4;	// wParam: the thread's key
 	static constexpr UINT WM_SHOWTHREAD = WM_APP + 5;	// wParam: the thread's key: scrolled into view
+	static constexpr UINT WM_REVIEWDONE = WM_APP + 6;	// lParam: ReviewResult*
 
 	enum class Column { Name, Status, Changes, Comments, _Count };
 	// the tree item of the overview (a folder's LPARAM is -1 - index, a file's its index)
@@ -99,6 +107,12 @@ private:
 		bool Ok;
 		ReviewComment Comment;
 		int64_t ThreadId{ 0 };
+		std::wstring Error;
+	};
+	struct ReviewResult {
+		int Generation;
+		bool Ok;
+		std::vector<PostedComment> Posted;
 		std::wstring Error;
 	};
 	struct LoadResult {
@@ -131,12 +145,17 @@ private:
 	LRESULT OnPostDone(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnThreadCancelled(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnShowThread(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnReviewDone(UINT, WPARAM, LPARAM, BOOL&);
 
 	// CThreadWindow::IOwner
 	void OnThreadDraft(UINT key, std::wstring const& text) override;
 	void OnThreadPost(UINT key) override;
 	void OnThreadCancel(UINT key) override;
 	void OnThreadReply(UINT key) override;
+	void OnThreadAddToReview(UINT key) override;
+	void OnThreadEditPending(UINT key) override;
+	void OnThreadRemovePending(UINT key) override;
+	void UpdateThreadWindows();			// all of them: whether a review is being written changed
 	LRESULT OnLinkClick(int, LPNMHDR, BOOL&);
 	LRESULT OnCustomDraw(int, LPNMHDR, BOOL&);
 	LRESULT OnTreeGetDispInfo(int, LPNMHDR, BOOL&);
@@ -215,6 +234,7 @@ private:
 	UINT m_NextKey{ 0 };				// the threads' keys (their annotations' ids)
 	UINT m_FocusKey{ 0 };				// the thread whose box gets the focus when its window is made
 	int m_Generation{ 0 };				// of m_Files: a listing replaces them
+	bool m_Submitting{ false };			// a review is being sent
 	std::unique_ptr<BackgroundWorker> m_PostWorker;	// posting comments: not canceled by showing another file
 	HICON m_CommentIcon{ nullptr };
 

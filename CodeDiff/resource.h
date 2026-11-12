@@ -10,6 +10,7 @@
 #define IDD_OPENGITHUB                  132
 #define IDD_GITHUBSETTINGS              133
 #define IDD_GITCOMPARE                  134
+#define IDD_SUBMITREVIEW                135
 #define IDI_OPEN                        201
 #define IDI_SAVE                        202
 #define IDI_COPY                        203
@@ -38,6 +39,11 @@
 #define IDC_BROWSE_REPO                 1015
 #define IDC_BASE                        1016
 #define IDC_HEAD                        1017
+#define IDC_REVIEW_INFO                 1018
+#define IDC_REVIEW_BODY                 1019
+#define IDC_REVIEW_COMMENT              1020
+#define IDC_REVIEW_APPROVE              1021
+#define IDC_REVIEW_CHANGES              1022
 #define ID_WINDOW_CLOSE                 32772
 #define ID_WINDOW_CLOSE_ALL             32773
 #define ID_FILE_COMPARE                 32800
@@ -69,6 +75,7 @@
 #define ID_VIEW_PREVCOMMENT             32826
 #define ID_FILE_GITCOMPARE              32827
 #define ID_EDIT_ADDCOMMENT              32828
+#define ID_EDIT_SUBMITREVIEW            32829
 #define ID_PANE_CHANGE                  32900
 #define ID_PANE_LINES                   32901
 #define ID_PANE_ENCODING                32902
@@ -80,8 +87,8 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        212
-#define _APS_NEXT_COMMAND_VALUE         32829
-#define _APS_NEXT_CONTROL_VALUE         1018
+#define _APS_NEXT_COMMAND_VALUE         32830
+#define _APS_NEXT_CONTROL_VALUE         1023
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

@@ -42,7 +42,7 @@ namespace {
 	// the commands that need a comparison to act on
 	const UINT s_ViewCommands[] = {
 		ID_FILE_RELOAD, ID_FILE_SAVEPATCH, ID_EDIT_COPY, ID_EDIT_COPYDIFF, ID_VIEW_EXPANDALL,
-		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
+		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
 		ID_WINDOW_CLOSE_ALL,
 	};
 
@@ -83,6 +83,7 @@ BOOL CMainFrame::OnIdle() {
 		UIEnable(ID_VIEW_NEXTCOMMENT, view->HasThreads());
 		UIEnable(ID_VIEW_PREVCOMMENT, view->HasThreads());
 		UIEnable(ID_EDIT_ADDCOMMENT, view->CanComment());
+		UIEnable(ID_EDIT_SUBMITREVIEW, view->CanReview());
 	}
 	UpdateStatus();
 	UIUpdateToolBar();
@@ -437,7 +438,7 @@ LRESULT CMainFrame::OnFileCompareFolders(WORD, WORD, HWND, BOOL&) {
 }
 
 LRESULT CMainFrame::OnFileReload(WORD, WORD, HWND, BOOL&) {
-	if (auto view = GetActiveView())
+	if (auto view = GetActiveView(); view && view->ConfirmDiscard())
 		view->Reload();
 	return 0;
 }
@@ -475,6 +476,35 @@ LRESULT CMainFrame::OnEditAddComment(WORD, WORD, HWND, BOOL&) {
 	if (auto view = GetActiveView(); !view || !view->CanComment() || !view->Diff().StartComment())
 		::MessageBeep(MB_OK);
 	return 0;
+}
+
+LRESULT CMainFrame::OnEditSubmitReview(WORD, WORD, HWND, BOOL&) {
+	if (auto view = GetActiveView(); view && view->CanReview())
+		view->SubmitReview();
+	else
+		::MessageBeep(MB_OK);
+	return 0;
+}
+
+LRESULT CMainFrame::OnClose(UINT, WPARAM, LPARAM, BOOL& bHandled) {
+	// a review being written in any tab: asked first
+	for (int i = 0; i < m_Tabs.GetPageCount(); i++) {
+		auto view = static_cast<CCompareView*>(m_Tabs.GetPageData(i));
+		if (view->GetPendingCount() > 0) {
+			m_Tabs.SetActivePage(i);
+			if (!view->ConfirmDiscard())
+				return 0;
+		}
+	}
+	bHandled = FALSE;
+	return 0;
+}
+
+LRESULT CMainFrame::OnTabCloseButton(int, LPNMHDR hdr, BOOL&) {
+	auto page = (int)hdr->idFrom;
+	auto view = page >= 0 && page < m_Tabs.GetPageCount() ? static_cast<CCompareView*>(m_Tabs.GetPageData(page)) : nullptr;
+	// non-zero keeps the tab
+	return view && !view->ConfirmDiscard() ? 1 : 0;
 }
 
 LRESULT CMainFrame::OnEditCopyDiff(WORD, WORD, HWND, BOOL&) {
@@ -530,6 +560,8 @@ LRESULT CMainFrame::OnViewNextChange(WORD, WORD id, HWND, BOOL&) {
 
 LRESULT CMainFrame::OnViewSwap(WORD, WORD, HWND, BOOL&) {
 	if (auto view = GetActiveView()) {
+		if (!view->ConfirmDiscard())
+			return 0;
 		if (view->Swap())
 			m_Tabs.SetPageTitle(m_Tabs.GetActivePage(), view->GetTitle().c_str());
 		else
@@ -588,6 +620,8 @@ LRESULT CMainFrame::OnAppAbout(WORD, WORD, HWND, BOOL&) {
 
 LRESULT CMainFrame::OnWindowClose(WORD, WORD, HWND, BOOL&) {
 	int page = m_Tabs.GetActivePage();
+	if (auto view = GetActiveView(); view && !view->ConfirmDiscard())
+		return 0;
 	if (page >= 0)
 		m_Tabs.RemovePage(page);
 	else
@@ -596,6 +630,14 @@ LRESULT CMainFrame::OnWindowClose(WORD, WORD, HWND, BOOL&) {
 }
 
 LRESULT CMainFrame::OnWindowCloseAll(WORD, WORD, HWND, BOOL&) {
+	for (int i = 0; i < m_Tabs.GetPageCount(); i++) {
+		auto view = static_cast<CCompareView*>(m_Tabs.GetPageData(i));
+		if (view->GetPendingCount() > 0) {
+			m_Tabs.SetActivePage(i);
+			if (!view->ConfirmDiscard())
+				return 0;
+		}
+	}
 	m_Tabs.RemoveAllPages();
 	return 0;
 }

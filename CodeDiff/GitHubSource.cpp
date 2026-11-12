@@ -472,6 +472,64 @@ bool GitHubSource::PostComment(FileEntry const& file, CommentRequest const& requ
 	return true;
 }
 
+bool GitHubSource::SubmitReview(std::vector<PendingComment> const& comments, ReviewEvent event, std::wstring const& body,
+	std::vector<PostedComment>& posted, std::stop_token stop, std::wstring& error) const {
+	auto repo = m_Target.GetRepo();
+	json review{ { "event", event == ReviewEvent::Approve ? "APPROVE" : event == ReviewEvent::RequestChanges ? "REQUEST_CHANGES" : "COMMENT" } };
+	if (!body.empty())
+		review["body"] = Strings::ToUtf8(body);
+	auto items = json::array();
+	for (auto& c : comments) {
+		auto& file = c.File;
+		auto& request = c.Request;
+		json item{
+			{ "path", Strings::ToUtf8(request.Right || file.OldPath.empty() ? file.GetPath() : file.OldPath) },
+			{ "body", Strings::ToUtf8(request.Body) },
+			{ "line", request.Line },
+			{ "side", request.Right ? "RIGHT" : "LEFT" },
+		};
+		if (request.StartLine > 0 && request.StartLine < request.Line) {
+			item["start_line"] = request.StartLine;
+			item["start_side"] = request.Right ? "RIGHT" : "LEFT";
+		}
+		items.push_back(std::move(item));
+		// the comments are on the head commit's lines
+		std::wstring headRepo, headSha;
+		if (!review.contains("commit_id") && SplitRef(file.NewRef, headRepo, headSha))
+			review["commit_id"] = Strings::ToUtf8(headSha);
+	}
+	if (!items.empty())
+		review["comments"] = std::move(items);
+
+	try {
+		json result;
+		if (!m_Client->PostJson(std::format(L"/repos/{}/pulls/{}/reviews", repo, m_Target.Number), review, result, stop, error))
+			return false;
+		auto id = result.value("id", (int64_t)0);
+		if (comments.empty() || !id)
+			return true;
+		// its comments, with their ids (the answer doesn't have them)
+		std::vector<json> list;
+		std::wstring listError;
+		if (!m_Client->GetPaged(std::format(L"/repos/{}/pulls/{}/reviews/{}/comments", repo, m_Target.Number, id), nullptr, 1000, list, nullptr, stop, listError))
+			return true;	// submitted: the comments show when listed again
+		for (auto& c : list) {
+			PostedComment p;
+			p.Path = Text(c.value("path", json()));
+			p.Right = c.value("side", std::string("RIGHT")) != "LEFT";
+			p.Line = c.contains("line") && c["line"].is_number() ? c["line"].get<int>() : 0;
+			p.Id = c.value("id", (int64_t)0);
+			p.Comment = { Login(c), FormatDate(Text(c.value("created_at", json()))), Text(c.value("body", json())) };
+			posted.push_back(std::move(p));
+		}
+	}
+	catch (std::exception const& e) {
+		error = L"GitHub's answer wasn't as expected: " + Strings::FromUtf8(e.what());
+		return false;
+	}
+	return true;
+}
+
 bool GitHubSource::LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const {
 	text = {};
 	if (!file.HasSide(right))

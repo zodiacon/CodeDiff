@@ -2,6 +2,7 @@
 #include "resource.h"
 #include "CompareView.h"
 #include "AppSettings.h"
+#include "SubmitReviewDlg.h"
 #include <map>
 #include <shellapi.h>
 
@@ -97,13 +98,15 @@ LRESULT CCompareView::OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 	m_Worker.reset();
 	m_PostWorker.reset();
 	MSG msg;
-	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_POSTDONE, PM_REMOVE)) {
+	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_REVIEWDONE, PM_REMOVE)) {
 		if (msg.message == WM_ENUMDONE)
 			delete reinterpret_cast<EnumResult*>(msg.lParam);
 		else if (msg.message == WM_LOADDONE)
 			delete reinterpret_cast<LoadResult*>(msg.lParam);
-		else
+		else if (msg.message == WM_POSTDONE)
 			delete reinterpret_cast<PostResultData*>(msg.lParam);
+		else if (msg.message == WM_REVIEWDONE)
+			delete reinterpret_cast<ReviewResult*>(msg.lParam);
 	}
 	bHandled = FALSE;
 	return 0;
@@ -217,6 +220,10 @@ LRESULT CCompareView::OnTreeGetDispInfo(int, LPNMHDR hdr, BOOL&) {
 	if (data == OverviewData) {
 		if (di->iSubItem == (int)Column::Name)
 			text = L"Overview";
+		else if (di->iSubItem == (int)Column::Comments) {
+			if (auto pending = GetPendingCount())
+				text = std::format(L"{} pending", pending);
+		}
 	}
 	else if (data < 0) {
 		// a folder: its name
@@ -244,8 +251,13 @@ LRESULT CCompareView::OnTreeGetDispInfo(int, LPNMHDR hdr, BOOL&) {
 					count += thread.Comments.size();
 				if (count)
 					text = std::to_wstring(count);
+				size_t pending = 0;
+				for (auto& thread : file.Threads)
+					pending += thread.Pending ? 1 : 0;
+				if (pending)
+					text += std::format(L"{}{} pending", text.empty() ? L"" : L" + ", pending);
 				if (file.OutdatedThreads)
-					text += std::format(L"{}{} outdated", count ? L" + " : L"", file.OutdatedThreads);
+					text += std::format(L"{}{} outdated", text.empty() ? L"" : L" + ", file.OutdatedThreads);
 				break;
 			}
 		}
@@ -661,7 +673,7 @@ DFVANNOTATION CCompareView::MakeAnnotation(ReviewThread const& thread, bool canC
 void CCompareView::UpdateThread(ReviewThread const& thread) {
 	bool canComment = m_Source->CanComment();
 	if (auto it = m_ThreadWindows.find(thread.Key); it != m_ThreadWindows.end() && it->second->IsWindow()) {
-		it->second->Update(thread, canComment);
+		it->second->Update(thread, canComment, GetPendingCount() > 0);
 		CRect rc;
 		it->second->GetClientRect(&rc);
 		auto width = ::MulDiv(rc.Width(), USER_DEFAULT_SCREEN_DPI, DpiHelper::GetDpi(m_hWnd));
@@ -683,7 +695,7 @@ LRESULT CCompareView::OnAnnotationShow(int, LPNMHDR hdr, BOOL&) {
 	if (!window->Create(hdr->hwndFrom, rc, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_BORDER))
 		return 0;
 	bool canComment = m_Source->CanComment();
-	window->Update(*thread, canComment);
+	window->Update(*thread, canComment, GetPendingCount() > 0);
 	// the room for its width, now that it's known
 	auto width = ::MulDiv(rc.right - rc.left, USER_DEFAULT_SCREEN_DPI, DpiHelper::GetDpi(m_hWnd));
 	auto height = CThreadWindow::GetHeight(*thread, canComment, width);
@@ -764,13 +776,29 @@ void CCompareView::OnThreadCancel(UINT key) {
 	PostMessage(WM_THREADCANCEL, key);
 }
 
-LRESULT CCompareView::OnThreadCancelled(UINT, WPARAM wParam, LPARAM, BOOL&) {
+LRESULT CCompareView::OnThreadCancelled(UINT, WPARAM wParam, LPARAM lParam, BOOL&) {
 	auto key = (UINT)wParam;
+	bool removePending = lParam != 0;
 	auto thread = FindThread(key);
 	if (!thread || thread->Posting)
 		return 0;
-	if (!thread->Draft.empty() && AtlMessageBox(GetTopLevelParent(), L"Discard the comment?", IDS_TITLE, MB_ICONQUESTION | MB_OKCANCEL) != IDOK)
+	if (removePending) {
+		if (AtlMessageBox(GetTopLevelParent(), L"Remove the comment from the review?", IDS_TITLE, MB_ICONQUESTION | MB_OKCANCEL) != IDOK)
+			return 0;
+		thread->Pending = false;
+		thread->PendingBody.clear();
+	}
+	else if (thread->Pending) {
+		// editing a pending comment: it stays as it was
+		thread->Draft.clear();
+		thread->Editing = false;
+		UpdateThread(*thread);
+		m_Diff.SetFocus();
 		return 0;
+	}
+	else if (!thread->Draft.empty() && AtlMessageBox(GetTopLevelParent(), L"Discard the comment?", IDS_TITLE, MB_ICONQUESTION | MB_OKCANCEL) != IDOK) {
+		return 0;
+	}
 	thread->Draft.clear();
 	thread->Editing = false;
 	if (thread->Comments.empty()) {
@@ -779,6 +807,8 @@ LRESULT CCompareView::OnThreadCancelled(UINT, WPARAM wParam, LPARAM, BOOL&) {
 		threads.erase(std::find_if(threads.begin(), threads.end(), [=](auto& t) { return t.Key == key; }));
 		m_Diff.RemoveAnnotation(key);
 		m_Tree.Invalidate();
+		if (removePending)
+			UpdateThreadWindows();
 	}
 	else {
 		UpdateThread(*thread);
@@ -840,6 +870,9 @@ LRESULT CCompareView::OnPostDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		return 0;
 	}
 	bool isNew = thread->Comments.empty();
+	bool wasPending = thread->Pending;
+	thread->Pending = false;
+	thread->PendingBody.clear();
 	thread->Id = result->ThreadId;
 	thread->Comments.push_back(std::move(result->Comment));
 	thread->Draft.clear();
@@ -848,8 +881,170 @@ LRESULT CCompareView::OnPostDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		UpdateThread(*thread);
 		if (isNew && m_CommentIcon)
 			m_Diff.SetGutterIcon(thread->Right, (size_t)thread->Line - 1, m_CommentIcon);
+		if (wasPending)
+			UpdateThreadWindows();
 	}
 	m_Tree.Invalidate();
+	return 0;
+}
+
+//
+// The review being written
+//
+
+int CCompareView::GetPendingCount() const {
+	int count = 0;
+	for (auto& file : m_Files)
+		for (auto& thread : file.Threads)
+			count += thread.Pending ? 1 : 0;
+	return count;
+}
+
+bool CCompareView::CanReview() const {
+	return m_Source && m_Source->CanComment() && !m_Scanning && !m_Submitting && !m_Files.empty();
+}
+
+void CCompareView::UpdateThreadWindows() {
+	if (m_Current < 0)
+		return;
+	for (auto& thread : m_Files[m_Current].Threads)
+		UpdateThread(thread);
+}
+
+void CCompareView::OnThreadAddToReview(UINT key) {
+	auto thread = FindThread(key);
+	if (!thread || thread->Posting || !thread->Comments.empty())
+		return;
+	auto body = thread->Draft;
+	while (!body.empty() && iswspace(body.back()))
+		body.pop_back();
+	if (body.empty()) {
+		::MessageBeep(MB_OK);
+		return;
+	}
+	bool first = GetPendingCount() == 0;
+	thread->Pending = true;
+	thread->PendingBody = body;
+	thread->Draft.clear();
+	thread->Editing = false;
+	if (m_CommentIcon)
+		m_Diff.SetGutterIcon(thread->Right, (size_t)thread->Line - 1, m_CommentIcon);
+	// the first one: Ctrl+Enter in the other boxes now adds to the review too
+	if (first)
+		UpdateThreadWindows();
+	else
+		UpdateThread(*thread);
+	m_Diff.SetFocus();
+}
+
+void CCompareView::OnThreadEditPending(UINT key) {
+	auto thread = FindThread(key);
+	if (!thread || !thread->Pending)
+		return;
+	thread->Editing = true;
+	thread->Draft = thread->PendingBody;
+	m_FocusKey = key;
+	UpdateThread(*thread);
+	PostMessage(WM_SHOWTHREAD, key);
+	if (auto it = m_ThreadWindows.find(key); it != m_ThreadWindows.end()) {
+		m_FocusKey = 0;
+		it->second->FocusEditor();
+	}
+}
+
+void CCompareView::OnThreadRemovePending(UINT key) {
+	// not while the window's own handler runs: removing the annotation destroys it
+	PostMessage(WM_THREADCANCEL, key, 1);
+}
+
+bool CCompareView::ConfirmDiscard() {
+	auto count = GetPendingCount();
+	if (count == 0)
+		return true;
+	return AtlMessageBox(GetTopLevelParent(), std::format(L"The review being written has {} comment{} not sent yet. Discard {}?",
+		count, count == 1 ? L"" : L"s", count == 1 ? L"it" : L"them").c_str(), IDS_TITLE, MB_ICONWARNING | MB_OKCANCEL) == IDOK;
+}
+
+void CCompareView::SubmitReview() {
+	if (!CanReview())
+		return;
+	CSubmitReviewDlg dlg;
+	dlg.PendingCount = GetPendingCount();
+	if (dlg.DoModal(GetTopLevelParent()) != IDOK)
+		return;
+
+	std::vector<PendingComment> comments;
+	for (auto& file : m_Files) {
+		for (auto& thread : file.Threads) {
+			if (!thread.Pending)
+				continue;
+			CommentRequest request;
+			request.Right = thread.Right;
+			request.Line = thread.Line;
+			request.StartLine = thread.StartLine;
+			request.Body = thread.PendingBody;
+			comments.push_back({ file, request });
+		}
+	}
+	m_Submitting = true;
+	auto source = m_Source;
+	auto event = dlg.Event;
+	auto body = dlg.Body;
+	int generation = m_Generation;
+	HWND hWnd = m_hWnd;
+	m_PostWorker->Post([=](std::stop_token stop) {
+		auto result = std::make_unique<ReviewResult>();
+		result->Generation = generation;
+		result->Ok = source->SubmitReview(comments, event, body, result->Posted, stop, result->Error);
+		if (!stop.stop_requested())
+			CCompareView::PostResult(hWnd, WM_REVIEWDONE, std::move(result));
+		});
+}
+
+LRESULT CCompareView::OnReviewDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
+	std::unique_ptr<ReviewResult> result(reinterpret_cast<ReviewResult*>(lParam));
+	m_Submitting = false;
+	if (!result->Ok) {
+		AtlMessageBox(GetTopLevelParent(), (L"The review wasn't submitted.\n\n" + result->Error).c_str(), IDS_TITLE, MB_ICONERROR);
+		return 0;
+	}
+	if (result->Generation != m_Generation)
+		return 0;
+	// the pending comments are posted: each with its posted one, else as it was written. A review's comments as GitHub
+	// lists them have no line or side (only the old diff position): matched by file and text (the line where it has one)
+	auto normalized = [](std::wstring text) {
+		std::erase(text, L'');
+		while (!text.empty() && iswspace(text.back()))
+			text.pop_back();
+		return text;
+		};
+	for (auto& file : m_Files) {
+		for (auto& thread : file.Threads) {
+			if (!thread.Pending)
+				continue;
+			auto body = normalized(thread.PendingBody);
+			auto posted = std::find_if(result->Posted.begin(), result->Posted.end(), [&](auto& p) {
+				if (!p.Id || (p.Path != file.GetPath() && p.Path != file.OldPath))
+					return false;
+				if (p.Line)
+					return p.Right == thread.Right && p.Line == thread.Line;
+				return normalized(p.Comment.Body) == body;
+				});
+			if (posted != result->Posted.end()) {
+				thread.Id = posted->Id;
+				thread.Comments.push_back(posted->Comment);
+				posted->Id = 0;	// matched
+			}
+			else {
+				thread.Comments.push_back({ L"You", L"just now", thread.PendingBody });
+			}
+			thread.Pending = false;
+			thread.PendingBody.clear();
+		}
+	}
+	UpdateThreadWindows();
+	m_Tree.Invalidate();
+	AtlMessageBox(GetTopLevelParent(), L"The review was submitted.", IDS_TITLE, MB_ICONINFORMATION);
 	return 0;
 }
 
