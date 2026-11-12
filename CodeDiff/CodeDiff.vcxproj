@@ -130,6 +130,7 @@
     </ClCompile>
     <ClCompile Include="SyntaxHighlighter.cpp" />
     <ClCompile Include="TextDecoder.cpp" />
+    <ClCompile Include="ThreadWindow.cpp" />
     <ClCompile Include="TokenStore.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -154,6 +155,7 @@
     <ClInclude Include="StringHelpers.h" />
     <ClInclude Include="SyntaxHighlighter.h" />
     <ClInclude Include="TextDecoder.h" />
+    <ClInclude Include="ThreadWindow.h" />
     <ClInclude Include="TokenStore.h" />
   </ItemGroup>
   <ItemGroup>

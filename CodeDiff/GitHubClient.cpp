@@ -52,14 +52,17 @@ std::wstring const& GitHubClient::GetToken() const {
 	return m_Token.Token;
 }
 
-bool GitHubClient::Request(std::wstring const& url, PCWSTR accept, HttpResponse& response, std::stop_token const& stop, std::wstring& error) const {
+bool GitHubClient::Request(std::wstring const& url, PCWSTR accept, HttpResponse& response, std::stop_token const& stop, std::wstring& error,
+	PCWSTR method, std::string_view body) const {
 	std::vector<std::wstring> headers{
 		std::wstring(L"Accept: ") + accept,
 		L"X-GitHub-Api-Version: 2022-11-28",
 	};
 	if (auto& token = GetToken(); !token.empty())
 		headers.push_back(L"Authorization: Bearer " + token);
-	if (!m_Http.Get(url, headers, response, stop, error))
+	if (!body.empty())
+		headers.push_back(L"Content-Type: application/json; charset=utf-8");
+	if (!m_Http.Send(method, url, headers, body, response, stop, error))
 		return false;
 	NoteRateLimit(response);
 	return true;
@@ -71,6 +74,20 @@ std::wstring GitHubClient::Explain(HttpResponse const& response) const {
 		auto json = nlohmann::json::parse(response.Body);
 		if (json.is_object() && json.contains("message") && json["message"].is_string())
 			message = Strings::FromUtf8(json["message"].get<std::string>());
+		// 422: what didn't validate ("pull_request_review_thread.line must be part of the diff")
+		if (json.is_object() && json.contains("errors") && json["errors"].is_array()) {
+			for (auto& e : json["errors"]) {
+				std::wstring detail;
+				if (e.is_string())
+					detail = Strings::FromUtf8(e.get<std::string>());
+				else if (e.is_object() && e.contains("message") && e["message"].is_string())
+					detail = Strings::FromUtf8(e["message"].get<std::string>());
+				else if (e.is_object() && e.contains("code") && e["code"].is_string())
+					detail = Strings::FromUtf8(e.value("field", std::string()) + " " + e["code"].get<std::string>());
+				if (!detail.empty())
+					message += L"\n" + detail;
+			}
+		}
 	}
 	catch (...) {
 	}
@@ -101,6 +118,24 @@ bool GitHubClient::GetJson(std::wstring const& path, nlohmann::json& json, std::
 	if (!Request(url, L"application/vnd.github+json", response, stop, error))
 		return false;
 	if (response.Status != 200) {
+		error = Explain(response);
+		return false;
+	}
+	try {
+		json = nlohmann::json::parse(response.Body);
+	}
+	catch (std::exception const& e) {
+		error = L"GitHub's answer isn't valid JSON: " + Strings::FromUtf8(e.what());
+		return false;
+	}
+	return true;
+}
+
+bool GitHubClient::PostJson(std::wstring const& path, nlohmann::json const& body, nlohmann::json& json, std::stop_token const& stop, std::wstring& error) const {
+	HttpResponse response;
+	if (!Request(m_ApiUrl + path, L"application/vnd.github+json", response, stop, error, L"POST", body.dump()))
+		return false;
+	if (response.Status != 201 && response.Status != 200) {
 		error = Explain(response);
 		return false;
 	}

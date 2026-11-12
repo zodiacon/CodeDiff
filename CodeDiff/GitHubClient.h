@@ -22,6 +22,8 @@ public:
 	// until there are no more pages or maxItems
 	bool GetPaged(std::wstring const& path, char const* member, size_t maxItems, std::vector<nlohmann::json>& items,
 		std::atomic<int>* progress, std::stop_token const& stop, std::wstring& error, nlohmann::json* firstPage = nullptr) const;
+	// POST a JSON body (a review comment); the created object's JSON (201)
+	bool PostJson(std::wstring const& path, nlohmann::json const& body, nlohmann::json& json, std::stop_token const& stop, std::wstring& error) const;
 	// a file's bytes at a ref; found false (and true returned) if it isn't there
 	bool GetContents(std::wstring const& repo, std::wstring const& path, std::wstring const& ref, std::string& bytes,
 		bool& found, std::stop_token const& stop, std::wstring& error) const;
@@ -34,7 +36,8 @@ public:
 	static RateLimit GetRateLimit();
 
 private:
-	bool Request(std::wstring const& url, PCWSTR accept, HttpResponse& response, std::stop_token const& stop, std::wstring& error) const;
+	bool Request(std::wstring const& url, PCWSTR accept, HttpResponse& response, std::stop_token const& stop, std::wstring& error,
+		PCWSTR method = L"GET", std::string_view body = {}) const;
 	std::wstring Explain(HttpResponse const& response) const;
 	std::wstring const& GetToken() const;
 

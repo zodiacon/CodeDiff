@@ -25,6 +25,12 @@ public:
 	std::wstring GetPatchPath(FileEntry const& file, bool right) const override;
 	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override;
+	bool CanComment() const override {
+		return m_Target.Kind == GitHubKind::PullRequest;
+	}
+	// POST /pulls/{n}/comments (on the head commit's lines, or the merge base's for LEFT), or .../{id}/replies
+	bool PostComment(FileEntry const& file, CommentRequest const& request, ReviewComment& posted, int64_t& threadId,
+		std::stop_token stop, std::wstring& error) const override;
 
 	GitHubTarget const& GetTarget() const {
 		return m_Target;

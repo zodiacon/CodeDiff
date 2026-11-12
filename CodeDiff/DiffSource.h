@@ -22,8 +22,24 @@ struct ReviewComment {
 
 struct ReviewThread {
 	bool Right{ true };		// the side whose line it's on
-	int Line{ 0 };			// 1-based, in that side's text
-	std::vector<ReviewComment> Comments;
+	int Line{ 0 };			// 1-based, in that side's text: the last of its lines
+	int StartLine{ 0 };		// the first, for a comment on several lines; 0: just Line
+	int64_t Id{ 0 };		// its first comment's (what a reply is to); 0: not posted yet
+	std::vector<ReviewComment> Comments;	// empty: a new comment being written
+
+	// the view's: what's being written (kept while the box scrolls away or another file is shown)
+	UINT Key{ 0 };			// the view's id for it (its annotation's)
+	bool Editing{ false };	// a new comment, or a reply, is being written
+	bool Posting{ false };	// sent, no answer yet
+	std::wstring Draft;
+};
+
+// what to post: a new thread on lines of a side, or a reply to a thread
+struct CommentRequest {
+	bool Right{ true };
+	int StartLine{ 0 }, Line{ 0 };	// 1-based; StartLine 0 or Line: one line
+	int64_t ReplyTo{ 0 };			// a thread's Id: a reply (the lines don't matter)
+	std::wstring Body;				// Markdown
 };
 
 // One file of a comparison. The paths are the source's: relative to the folders ('\') or the repository ('/'),
@@ -75,6 +91,17 @@ public:
 	// give up (the result is then not used).
 	virtual bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const = 0;
 	virtual bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const = 0;
+
+	// review comments can be posted (a pull request's)
+	virtual bool CanComment() const {
+		return false;
+	}
+	// on a worker thread: posts it; the comment as posted, and the thread's Id (a new one's)
+	virtual bool PostComment(FileEntry const& file, CommentRequest const& request, ReviewComment& posted, int64_t& threadId,
+		std::stop_token stop, std::wstring& error) const {
+		error = L"Comments can't be posted here.";
+		return false;
+	}
 };
 
 // Another source with its sides swapped: its files turned around (FileEntry::Swapped), its sides asked for the other way.
@@ -100,6 +127,15 @@ public:
 	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override {
 		return m_Inner->LoadText(file.Swapped(), !right, text, stop, error);
+	}
+	bool CanComment() const override {
+		return m_Inner->CanComment();
+	}
+	bool PostComment(FileEntry const& file, CommentRequest const& request, ReviewComment& posted, int64_t& threadId,
+		std::stop_token stop, std::wstring& error) const override {
+		auto turned = request;
+		turned.Right = !request.Right;
+		return m_Inner->PostComment(file.Swapped(), turned, posted, threadId, stop, error);
 	}
 
 private:

@@ -69,6 +69,8 @@ BEGIN
     BEGIN
         MENUITEM "&Copy\tCtrl+C",               ID_EDIT_COPY
         MENUITEM "Copy &Unified Diff\tCtrl+Shift+C", ID_EDIT_COPYDIFF
+        MENUITEM SEPARATOR
+        MENUITEM "Add Co&mment\tCtrl+Shift+M",  ID_EDIT_ADDCOMMENT
     END
     POPUP "&View"
     BEGIN
@@ -123,6 +125,7 @@ BEGIN
     BEGIN
         MENUITEM "&Copy\tCtrl+C",               ID_EDIT_COPY
         MENUITEM "Copy &Unified Diff",          ID_EDIT_COPYDIFF
+        MENUITEM "Add Co&mment\tCtrl+Shift+M",  ID_EDIT_ADDCOMMENT
         MENUITEM SEPARATOR
         MENUITEM "&Next Change\tF7",            ID_VIEW_NEXTCHANGE
         MENUITEM "&Previous Change\tShift+F7",  ID_VIEW_PREVCHANGE
@@ -262,6 +265,7 @@ BEGIN
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
     VK_INSERT,      ID_EDIT_COPY,           VIRTKEY, CONTROL
     "C",            ID_EDIT_COPYDIFF,       VIRTKEY, SHIFT, CONTROL
+    "M",            ID_EDIT_ADDCOMMENT,     VIRTKEY, SHIFT, CONTROL
     "W",            ID_VIEW_IGNOREWHITESPACE, VIRTKEY, SHIFT, CONTROL
     VK_F7,          ID_VIEW_NEXTCHANGE,     VIRTKEY 
     VK_F7,          ID_VIEW_PREVCHANGE,     VIRTKEY, SHIFT
@@ -384,6 +388,7 @@ BEGIN
     ID_FILE_GITCOMPARE      "Compare a git repository's working tree or commits\nCompare Git Changes (Ctrl+Shift+G)"
     ID_VIEW_SYNTAX          "Color keywords, strings and comments by the file's language\nSyntax Highlighting"
     ID_VIEW_NEXTCOMMENT     "Go to the next review comment of the file\nNext Comment (Ctrl+F7)"
+    ID_EDIT_ADDCOMMENT      "Comment on the caret's line or the selected lines (a pull request's)\nAdd Comment (Ctrl+Shift+M)"
     ID_VIEW_PREVCOMMENT     "Go to the previous review comment of the file\nPrevious Comment (Ctrl+Shift+F7)"
 END
 

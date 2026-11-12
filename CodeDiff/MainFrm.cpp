@@ -42,7 +42,7 @@ namespace {
 	// the commands that need a comparison to act on
 	const UINT s_ViewCommands[] = {
 		ID_FILE_RELOAD, ID_FILE_SAVEPATCH, ID_EDIT_COPY, ID_EDIT_COPYDIFF, ID_VIEW_EXPANDALL,
-		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
+		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
 		ID_WINDOW_CLOSE_ALL,
 	};
 
@@ -52,6 +52,14 @@ namespace {
 }
 
 BOOL CMainFrame::PreTranslateMessage(MSG* pMsg) {
+	// typing in a comment's box: the keys are the box's (Ctrl+C, Ctrl+Z, F7...), not the menu's shortcuts
+	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST) {
+		// an edit control, or a superclass of one (ATL's contained windows register "ATL:Edit"-like names)
+		WCHAR name[64];
+		auto focus = ::GetFocus();
+		if (focus && IsChild(focus) && ::GetClassNameW(focus, name, _countof(name)) && ::StrStrIW(name, L"Edit"))
+			return FALSE;
+	}
 	if (CFrameWindowImpl<CMainFrame>::PreTranslateMessage(pMsg))
 		return TRUE;
 
@@ -74,6 +82,7 @@ BOOL CMainFrame::OnIdle() {
 		UIEnable(ID_VIEW_PREVFILE, view->CanNextFile(false));
 		UIEnable(ID_VIEW_NEXTCOMMENT, view->HasThreads());
 		UIEnable(ID_VIEW_PREVCOMMENT, view->HasThreads());
+		UIEnable(ID_EDIT_ADDCOMMENT, view->CanComment());
 	}
 	UpdateStatus();
 	UIUpdateToolBar();
@@ -458,6 +467,13 @@ LRESULT CMainFrame::OnFileSavePatch(WORD, WORD, HWND, BOOL&) {
 LRESULT CMainFrame::OnEditCopy(WORD, WORD, HWND, BOOL&) {
 	if (auto view = GetActiveView())
 		view->Diff().Copy();
+	return 0;
+}
+
+LRESULT CMainFrame::OnEditAddComment(WORD, WORD, HWND, BOOL&) {
+	// as the gutter's "+": the caret's line, or the selection's lines
+	if (auto view = GetActiveView(); !view || !view->CanComment() || !view->Diff().StartComment())
+		::MessageBeep(MB_OK);
 	return 0;
 }
 

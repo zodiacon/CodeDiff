@@ -51,6 +51,7 @@ void CCompareView::OnFinalMessage(HWND) {
 
 LRESULT CCompareView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 	m_Worker = std::make_unique<BackgroundWorker>();
+	m_PostWorker = std::make_unique<BackgroundWorker>();
 
 	m_Splitter.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
 	m_Tree.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_TABSTOP);
@@ -94,12 +95,15 @@ LRESULT CCompareView::OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 	}
 	// waits for a job still running; then no more results come, and those posted are dropped
 	m_Worker.reset();
+	m_PostWorker.reset();
 	MSG msg;
-	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_LOADDONE, PM_REMOVE)) {
+	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_POSTDONE, PM_REMOVE)) {
 		if (msg.message == WM_ENUMDONE)
 			delete reinterpret_cast<EnumResult*>(msg.lParam);
-		else
+		else if (msg.message == WM_LOADDONE)
 			delete reinterpret_cast<LoadResult*>(msg.lParam);
+		else
+			delete reinterpret_cast<PostResultData*>(msg.lParam);
 	}
 	bHandled = FALSE;
 	return 0;
@@ -349,6 +353,8 @@ LRESULT CCompareView::OnEnumDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 
 	auto& listing = result->Listing;
 	m_Files = std::move(listing.Files);
+	m_Generation++;	// comments being posted are for the old ones
+	m_ThreadWindows.clear();
 	m_Title = std::move(listing.Title);
 	m_Description = std::move(listing.Description);
 	m_OverviewText = std::move(listing.Overview);
@@ -583,38 +589,17 @@ LRESULT CCompareView::OnLinkClick(int, LPNMHDR hdr, BOOL& bHandled) {
 	return 0;
 }
 
-std::wstring CCompareView::ThreadMarkdown(ReviewThread const& thread) {
-	std::wstring text;
-	for (auto& comment : thread.Comments) {
-		if (!text.empty())
-			text += L"\n\n---\n\n";
-		text += std::format(L"**{}** \u00B7 {}\n\n", comment.Author, comment.Date);
-		text += comment.Body.empty() ? L"_No text._" : comment.Body;
-	}
-	return text;
+ReviewThread* CCompareView::FindThread(UINT key) {
+	if (m_Current < 0 || m_Current >= (int)m_Files.size())
+		return nullptr;
+	for (auto& thread : m_Files[m_Current].Threads)
+		if (thread.Key == key)
+			return &thread;
+	return nullptr;
 }
 
-int CCompareView::EstimateThreadHeight(ReviewThread const& thread, int widthDips) {
-	// the comments' lines at the annotations' style (13 DIPs, 1.5 line height): a header and the body's lines,
-	// wrapped at about 7 DIPs a character
-	const int lineHeight = 20, padding = 10;
-	int perLine = std::max(20, (widthDips - 2 * padding) / 7);
-	int lines = 0;
-	for (auto& comment : thread.Comments) {
-		lines += 2;
-		size_t start = 0;
-		auto& body = comment.Body;
-		while (start <= body.size()) {
-			auto end = body.find(L'\n', start);
-			auto length = (end == std::wstring::npos ? body.size() : end) - start;
-			lines += 1 + (int)(length / perLine);
-			if (end == std::wstring::npos)
-				break;
-			start = end + 1;
-		}
-		lines += 2;	// the rule between comments
-	}
-	return std::clamp(lines * lineHeight + 2 * padding, 60, 480);
+bool CCompareView::CanComment() const {
+	return m_Source && m_Source->CanComment() && HasFile() && !m_ShowingOverview;
 }
 
 bool CCompareView::HasThreads() const {
@@ -625,16 +610,16 @@ bool CCompareView::HasThreads() const {
 bool CCompareView::NextThread(bool forward) {
 	if (!HasThreads())
 		return false;
-	auto& threads = GetCurrentFile()->Threads;
+	auto& threads = m_Files[m_Current].Threads;
 	int count = (int)threads.size();
 	// the threads are in the order of their lines (AddThreads sorts them); going round
-	m_Thread = m_Thread < 0 ? (forward ? 0 : count - 1) : (m_Thread + (forward ? 1 : count - 1)) % count;
+	m_Thread = m_Thread < 0 || m_Thread >= count ? (forward ? 0 : count - 1) : (m_Thread + (forward ? 1 : count - 1)) % count;
 	auto& thread = threads[m_Thread];
 	DFVPOS pos{};
 	pos.right = thread.Right;
 	pos.line = (size_t)thread.Line - 1;
 	m_Diff.SetCaret(pos);
-	m_Diff.EnsureAnnotationVisible((UINT)m_Thread + 1);
+	m_Diff.EnsureAnnotationVisible(thread.Key);
 	m_Diff.SetFocus();
 	return true;
 }
@@ -642,67 +627,229 @@ bool CCompareView::NextThread(bool forward) {
 void CCompareView::AddThreads() {
 	m_ThreadsPending = false;
 	m_Thread = -1;
-	if (m_Current >= 0) {
-		// by line, the right side's first at a line
-		std::stable_sort(m_Files[m_Current].Threads.begin(), m_Files[m_Current].Threads.end(), [](auto& a, auto& b) {
-			return a.Line != b.Line ? a.Line < b.Line : a.Right > b.Right;
-			});
-	}
-	auto file = GetCurrentFile();
-	if (!file || file->Threads.empty())
+	m_Diff.EnableGutterAdd(m_Source && m_Source->CanComment());
+	if (m_Current < 0)
 		return;
+	auto& threads = m_Files[m_Current].Threads;
+	// by line, the right side's first at a line
+	std::stable_sort(threads.begin(), threads.end(), [](auto& a, auto& b) {
+		return a.Line != b.Line ? a.Line < b.Line : a.Right > b.Right;
+		});
 	std::vector<DFVANNOTATION> annotations;
-	for (size_t i = 0; i < file->Threads.size(); i++) {
-		auto& thread = file->Threads[i];
-		DFVANNOTATION annotation{};
-		annotation.id = (UINT)i + 1;
-		annotation.right = thread.Right;
-		annotation.line = (size_t)thread.Line - 1;
-		annotation.heightDips = EstimateThreadHeight(thread, 700);
-		annotation.data = (LPARAM)i;
-		annotations.push_back(annotation);
+	bool canComment = m_Source->CanComment();
+	for (auto& thread : threads) {
+		if (!thread.Key)
+			thread.Key = ++m_NextKey;
+		annotations.push_back(MakeAnnotation(thread, canComment));
 		if (m_CommentIcon)
-			m_Diff.SetGutterIcon(thread.Right, annotation.line, m_CommentIcon);
+			m_Diff.SetGutterIcon(thread.Right, (size_t)thread.Line - 1, m_CommentIcon);
 	}
-	m_Diff.AddAnnotations(annotations.data(), annotations.size());
+	if (!annotations.empty())
+		m_Diff.AddAnnotations(annotations.data(), annotations.size());
+}
+
+DFVANNOTATION CCompareView::MakeAnnotation(ReviewThread const& thread, bool canComment) const {
+	DFVANNOTATION annotation{};
+	annotation.id = thread.Key;
+	annotation.right = thread.Right;
+	annotation.line = (size_t)thread.Line - 1;
+	annotation.heightDips = CThreadWindow::GetHeight(thread, canComment, 700);
+	annotation.data = thread.Key;
+	return annotation;
+}
+
+void CCompareView::UpdateThread(ReviewThread const& thread) {
+	bool canComment = m_Source->CanComment();
+	if (auto it = m_ThreadWindows.find(thread.Key); it != m_ThreadWindows.end() && it->second->IsWindow()) {
+		it->second->Update(thread, canComment);
+		CRect rc;
+		it->second->GetClientRect(&rc);
+		auto width = ::MulDiv(rc.Width(), USER_DEFAULT_SCREEN_DPI, DpiHelper::GetDpi(m_hWnd));
+		m_Diff.SetAnnotationHeight(thread.Key, CThreadWindow::GetHeight(thread, canComment, width));
+	}
+	else {
+		m_Diff.SetAnnotationHeight(thread.Key, CThreadWindow::GetHeight(thread, canComment, 700));
+	}
+	m_Tree.Invalidate();
 }
 
 LRESULT CCompareView::OnAnnotationShow(int, LPNMHDR hdr, BOOL&) {
 	auto nm = reinterpret_cast<NMDFVANNOTATION*>(hdr);
-	auto file = GetCurrentFile();
-	if (!file || nm->data < 0 || nm->data >= (LPARAM)file->Threads.size())
+	auto thread = FindThread(nm->id);
+	if (!thread)
 		return 0;
-	auto& thread = file->Threads[nm->data];
-	auto view = std::make_unique<CMarkdownViewCtrl>();
+	auto window = std::make_unique<CThreadWindow>(this, nm->id);
 	RECT rc = nm->rc;
-	if (!view->Create(hdr->hwndFrom, rc, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_BORDER))
+	if (!window->Create(hdr->hwndFrom, rc, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_BORDER))
 		return 0;
-	MDVSTYLE style{};
-	style.mask = MDVSM_FONTSIZE | MDVSM_PADDING | MDVSM_SPACING;
-	style.fontSize = 13;
-	style.padding = 8;
-	style.spacing = 0.6f;
-	view->SetTextStyle(style);
-	auto text = ThreadMarkdown(thread);
-	view->SetText(text.c_str(), text.size());
+	bool canComment = m_Source->CanComment();
+	window->Update(*thread, canComment);
 	// the room for its width, now that it's known
 	auto width = ::MulDiv(rc.right - rc.left, USER_DEFAULT_SCREEN_DPI, DpiHelper::GetDpi(m_hWnd));
-	auto height = EstimateThreadHeight(thread, width);
+	auto height = CThreadWindow::GetHeight(*thread, canComment, width);
 	DFVANNOTATION current{};
 	if (m_Diff.GetAnnotation(nm->id, &current) && std::abs(current.heightDips - height) > current.heightDips / 10)
 		m_Diff.SetAnnotationHeight(nm->id, height);
-	nm->hwnd = view->m_hWnd;
-	m_ThreadViews[nm->id] = std::move(view);
+	if (m_FocusKey == nm->id) {
+		m_FocusKey = 0;
+		window->FocusEditor();
+	}
+	nm->hwnd = window->m_hWnd;
+	m_ThreadWindows[nm->id] = std::move(window);
 	return 0;
 }
 
 LRESULT CCompareView::OnAnnotationHide(int, LPNMHDR hdr, BOOL&) {
 	auto nm = reinterpret_cast<NMDFVANNOTATION*>(hdr);
-	if (auto it = m_ThreadViews.find(nm->id); it != m_ThreadViews.end()) {
+	if (auto it = m_ThreadWindows.find(nm->id); it != m_ThreadWindows.end()) {
 		if (it->second->IsWindow())
 			it->second->DestroyWindow();
-		m_ThreadViews.erase(it);
+		m_ThreadWindows.erase(it);
 	}
+	return 0;
+}
+
+LRESULT CCompareView::OnGutterAdd(int, LPNMHDR hdr, BOOL&) {
+	auto nm = reinterpret_cast<NMDFVGUTTERADD*>(hdr);
+	if (!CanComment())
+		return 0;
+	// a new thread, being written, on the line or the lines
+	ReviewThread thread;
+	thread.Right = nm->right != FALSE;
+	thread.Line = (int)nm->lastLine + 1;
+	thread.StartLine = nm->firstLine < nm->lastLine ? (int)nm->firstLine + 1 : 0;
+	thread.Editing = true;
+	thread.Key = ++m_NextKey;
+	m_FocusKey = thread.Key;
+	auto annotation = MakeAnnotation(thread, true);
+	m_Files[m_Current].Threads.push_back(std::move(thread));
+	m_Diff.AddAnnotation(&annotation);
+	// once its window has its room (made in AddAnnotation, which can change the heights)
+	PostMessage(WM_SHOWTHREAD, annotation.id);
+	// shown already (it was in view): its box gets the focus now
+	if (auto it = m_ThreadWindows.find(annotation.id); it != m_ThreadWindows.end()) {
+		m_FocusKey = 0;
+		it->second->FocusEditor();
+	}
+	return 0;
+}
+
+LRESULT CCompareView::OnShowThread(UINT, WPARAM wParam, LPARAM, BOOL&) {
+	if (FindThread((UINT)wParam))
+		m_Diff.EnsureAnnotationVisible((UINT)wParam);
+	return 0;
+}
+
+void CCompareView::OnThreadDraft(UINT key, std::wstring const& text) {
+	if (auto thread = FindThread(key))
+		thread->Draft = text;
+}
+
+void CCompareView::OnThreadReply(UINT key) {
+	auto thread = FindThread(key);
+	if (!thread || !CanComment())
+		return;
+	thread->Editing = true;
+	m_FocusKey = key;
+	UpdateThread(*thread);
+	PostMessage(WM_SHOWTHREAD, key);
+	if (auto it = m_ThreadWindows.find(key); it != m_ThreadWindows.end()) {
+		m_FocusKey = 0;
+		it->second->FocusEditor();
+	}
+}
+
+void CCompareView::OnThreadCancel(UINT key) {
+	// not while the window's own handler runs: removing the annotation destroys it
+	PostMessage(WM_THREADCANCEL, key);
+}
+
+LRESULT CCompareView::OnThreadCancelled(UINT, WPARAM wParam, LPARAM, BOOL&) {
+	auto key = (UINT)wParam;
+	auto thread = FindThread(key);
+	if (!thread || thread->Posting)
+		return 0;
+	if (!thread->Draft.empty() && AtlMessageBox(GetTopLevelParent(), L"Discard the comment?", IDS_TITLE, MB_ICONQUESTION | MB_OKCANCEL) != IDOK)
+		return 0;
+	thread->Draft.clear();
+	thread->Editing = false;
+	if (thread->Comments.empty()) {
+		// a new one: gone
+		auto& threads = m_Files[m_Current].Threads;
+		threads.erase(std::find_if(threads.begin(), threads.end(), [=](auto& t) { return t.Key == key; }));
+		m_Diff.RemoveAnnotation(key);
+		m_Tree.Invalidate();
+	}
+	else {
+		UpdateThread(*thread);
+	}
+	m_Diff.SetFocus();
+	return 0;
+}
+
+void CCompareView::OnThreadPost(UINT key) {
+	auto thread = FindThread(key);
+	if (!thread || thread->Posting)
+		return;
+	auto body = thread->Draft;
+	while (!body.empty() && iswspace(body.back()))
+		body.pop_back();
+	if (body.empty()) {
+		::MessageBeep(MB_OK);
+		return;
+	}
+	CommentRequest request;
+	request.Right = thread->Right;
+	request.Line = thread->Line;
+	request.StartLine = thread->StartLine;
+	request.ReplyTo = thread->Id;
+	request.Body = body;
+	thread->Posting = true;
+	UpdateThread(*thread);
+
+	// on its own worker: showing another file doesn't stop it
+	auto source = m_Source;
+	auto file = m_Files[m_Current];
+	int fileIndex = m_Current, generation = m_Generation;
+	HWND hWnd = m_hWnd;
+	m_PostWorker->Post([=](std::stop_token stop) {
+		auto result = std::make_unique<PostResultData>();
+		result->Generation = generation;
+		result->File = fileIndex;
+		result->Key = key;
+		result->Ok = source->PostComment(file, request, result->Comment, result->ThreadId, stop, result->Error);
+		if (!stop.stop_requested())
+			CCompareView::PostResult(hWnd, WM_POSTDONE, std::move(result));
+		});
+}
+
+LRESULT CCompareView::OnPostDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
+	std::unique_ptr<PostResultData> result(reinterpret_cast<PostResultData*>(lParam));
+	// listed again since: the comment is in the new listing (if it was posted)
+	if (result->Generation != m_Generation || result->File < 0 || result->File >= (int)m_Files.size())
+		return 0;
+	auto& threads = m_Files[result->File].Threads;
+	auto thread = std::find_if(threads.begin(), threads.end(), [&](auto& t) { return t.Key == result->Key; });
+	if (thread == threads.end())
+		return 0;
+	thread->Posting = false;
+	if (!result->Ok) {
+		if (result->File == m_Current)
+			UpdateThread(*thread);
+		AtlMessageBox(GetTopLevelParent(), (L"The comment wasn't posted.\n\n" + result->Error).c_str(), IDS_TITLE, MB_ICONERROR);
+		return 0;
+	}
+	bool isNew = thread->Comments.empty();
+	thread->Id = result->ThreadId;
+	thread->Comments.push_back(std::move(result->Comment));
+	thread->Draft.clear();
+	thread->Editing = false;
+	if (result->File == m_Current) {
+		UpdateThread(*thread);
+		if (isNew && m_CommentIcon)
+			m_Diff.SetGutterIcon(thread->Right, (size_t)thread->Line - 1, m_CommentIcon);
+	}
+	m_Tree.Invalidate();
 	return 0;
 }
 

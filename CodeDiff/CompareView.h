@@ -3,6 +3,7 @@
 #include "DiffSource.h"
 #include "BackgroundWorker.h"
 #include "SyntaxHighlighter.h"
+#include "ThreadWindow.h"
 #include <TreeListView.h>
 #include <CustomSplitterWindow.h>
 #include <MarkdownView.h>
@@ -12,7 +13,9 @@
 // file), the selected one's diff on the right. Listing the files and reading a file's sides run on the tab's worker
 // thread, the results posted back; a newer request makes older results moot (m_Request). The frame's commands act on
 // the active view, and the status bar shows what it says (GetStatusTexts).
-class CCompareView : public CWindowImpl<CCompareView> {
+class CCompareView :
+	public CWindowImpl<CCompareView>,
+	public CThreadWindow::IOwner {
 public:
 	DECLARE_WND_CLASS_EX(L"CodeDiff_CompareView", 0, -1)
 
@@ -29,6 +32,7 @@ public:
 	// the file shown's review threads, by line: scrolls to the next one
 	bool NextThread(bool forward);
 	bool HasThreads() const;
+	bool CanComment() const;	// on the file shown (a pull request's)
 
 	CDiffViewCtrl& Diff() {
 		return m_Diff;
@@ -52,12 +56,16 @@ public:
 		MESSAGE_HANDLER(WM_ERASEBKGND, OnEraseBkgnd)
 		MESSAGE_HANDLER(WM_ENUMDONE, OnEnumDone)
 		MESSAGE_HANDLER(WM_LOADDONE, OnLoadDone)
+		MESSAGE_HANDLER(WM_POSTDONE, OnPostDone)
+		MESSAGE_HANDLER(WM_THREADCANCEL, OnThreadCancelled)
+		MESSAGE_HANDLER(WM_SHOWTHREAD, OnShowThread)
 		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
 		NOTIFY_CODE_HANDLER(DFVN_GETLINESTYLE, OnGetLineStyle)
 		NOTIFY_CODE_HANDLER(DFVN_ANNOTATIONSHOW, OnAnnotationShow)
 		NOTIFY_CODE_HANDLER(DFVN_ANNOTATIONHIDE, OnAnnotationHide)
+		NOTIFY_CODE_HANDLER(DFVN_GUTTERADD, OnGutterAdd)
 		NOTIFY_CODE_HANDLER(MDVN_LINKCLICK, OnLinkClick)
 		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
 		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnTreeGetDispInfo)
@@ -69,6 +77,9 @@ public:
 private:
 	static constexpr UINT WM_ENUMDONE = WM_APP + 1;	// lParam: EnumResult*, the view's to delete
 	static constexpr UINT WM_LOADDONE = WM_APP + 2;	// lParam: LoadResult*
+	static constexpr UINT WM_POSTDONE = WM_APP + 3;	// lParam: PostResultData*
+	static constexpr UINT WM_THREADCANCEL = WM_APP + 4;	// wParam: the thread's key
+	static constexpr UINT WM_SHOWTHREAD = WM_APP + 5;	// wParam: the thread's key: scrolled into view
 
 	enum class Column { Name, Status, Changes, Comments, _Count };
 	// the tree item of the overview (a folder's LPARAM is -1 - index, a file's its index)
@@ -80,6 +91,15 @@ private:
 		SourceListing Listing;
 		std::wstring Error;
 		std::wstring KeepPath;
+	};
+	struct PostResultData {
+		int Generation;	// of m_Files
+		int File;
+		UINT Key;		// the thread's
+		bool Ok;
+		ReviewComment Comment;
+		int64_t ThreadId{ 0 };
+		std::wstring Error;
 	};
 	struct LoadResult {
 		int Request;
@@ -107,6 +127,16 @@ private:
 	LRESULT OnGetLineStyle(int, LPNMHDR, BOOL&);
 	LRESULT OnAnnotationShow(int, LPNMHDR, BOOL&);
 	LRESULT OnAnnotationHide(int, LPNMHDR, BOOL&);
+	LRESULT OnGutterAdd(int, LPNMHDR, BOOL&);
+	LRESULT OnPostDone(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnThreadCancelled(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnShowThread(UINT, WPARAM, LPARAM, BOOL&);
+
+	// CThreadWindow::IOwner
+	void OnThreadDraft(UINT key, std::wstring const& text) override;
+	void OnThreadPost(UINT key) override;
+	void OnThreadCancel(UINT key) override;
+	void OnThreadReply(UINT key) override;
 	LRESULT OnLinkClick(int, LPNMHDR, BOOL&);
 	LRESULT OnCustomDraw(int, LPNMHDR, BOOL&);
 	LRESULT OnTreeGetDispInfo(int, LPNMHDR, BOOL&);
@@ -139,8 +169,9 @@ private:
 	void UpdatePalette();
 	// the review threads of the file shown, as annotations under their lines (and icons in the gutter)
 	void AddThreads();
-	static std::wstring ThreadMarkdown(ReviewThread const& thread);
-	static int EstimateThreadHeight(ReviewThread const& thread, int widthDips);
+	ReviewThread* FindThread(UINT key);		// of the file shown, by its key
+	DFVANNOTATION MakeAnnotation(ReviewThread const& thread, bool canComment) const;
+	void UpdateThread(ReviewThread const& thread);	// its window and its room
 	// the right pane: the overview (a pull request's description and conversation) or the diff
 	void ShowOverview();
 	void ShowDiffPane();
@@ -180,7 +211,11 @@ private:
 	int m_Thread{ -1 };					// the thread NextThread went to last
 	bool m_ThreadsPending{ false };		// added when the diff's compare on its worker thread is done
 	// the comment threads' windows (children of the diff), by annotation id: shown only while near the view
-	std::map<UINT, std::unique_ptr<CMarkdownViewCtrl>> m_ThreadViews;
+	std::map<UINT, std::unique_ptr<CThreadWindow>> m_ThreadWindows;
+	UINT m_NextKey{ 0 };				// the threads' keys (their annotations' ids)
+	UINT m_FocusKey{ 0 };				// the thread whose box gets the focus when its window is made
+	int m_Generation{ 0 };				// of m_Files: a listing replaces them
+	std::unique_ptr<BackgroundWorker> m_PostWorker;	// posting comments: not canceled by showing another file
 	HICON m_CommentIcon{ nullptr };
 
 	std::unique_ptr<BackgroundWorker> m_Worker;

@@ -21,6 +21,9 @@ public:
 	// headers: "Name: value" lines; false (and why in error) if there's no response; any status is a response
 	bool Get(std::wstring const& url, std::vector<std::wstring> const& headers, HttpResponse& response,
 		std::stop_token const& stop, std::wstring& error, size_t maxSize = 128 << 20) const;
+	// another method (POST) with a body; headers should say its Content-Type
+	bool Send(PCWSTR method, std::wstring const& url, std::vector<std::wstring> const& headers, std::string_view body,
+		HttpResponse& response, std::stop_token const& stop, std::wstring& error, size_t maxSize = 16 << 20) const;
 
 private:
 	void* m_Session{ nullptr };	// HINTERNET

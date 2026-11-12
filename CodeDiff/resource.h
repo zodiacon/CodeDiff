@@ -68,6 +68,7 @@
 #define ID_VIEW_NEXTCOMMENT             32825
 #define ID_VIEW_PREVCOMMENT             32826
 #define ID_FILE_GITCOMPARE              32827
+#define ID_EDIT_ADDCOMMENT              32828
 #define ID_PANE_CHANGE                  32900
 #define ID_PANE_LINES                   32901
 #define ID_PANE_ENCODING                32902
@@ -79,7 +80,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        212
-#define _APS_NEXT_COMMAND_VALUE         32828
+#define _APS_NEXT_COMMAND_VALUE         32829
 #define _APS_NEXT_CONTROL_VALUE         1018
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

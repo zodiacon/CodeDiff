@@ -72,6 +72,11 @@ HttpClient::~HttpClient() {
 
 bool HttpClient::Get(std::wstring const& url, std::vector<std::wstring> const& headers, HttpResponse& response,
 	std::stop_token const& stop, std::wstring& error, size_t maxSize) const {
+	return Send(L"GET", url, headers, {}, response, stop, error, maxSize);
+}
+
+bool HttpClient::Send(PCWSTR method, std::wstring const& url, std::vector<std::wstring> const& headers, std::string_view body,
+	HttpResponse& response, std::stop_token const& stop, std::wstring& error, size_t maxSize) const {
 	response = {};
 	if (!m_Session) {
 		error = WinHttpError(::GetLastError());
@@ -91,7 +96,7 @@ bool HttpClient::Get(std::wstring const& url, std::vector<std::wstring> const& h
 	InternetHandle connection, request;
 	connection.Handle = ::WinHttpConnect(m_Session, host.c_str(), parts.nPort, 0);
 	if (connection.Get())
-		request.Handle = ::WinHttpOpenRequest(connection.Get(), L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
+		request.Handle = ::WinHttpOpenRequest(connection.Get(), method, path.c_str(), nullptr, WINHTTP_NO_REFERER,
 			WINHTTP_DEFAULT_ACCEPT_TYPES, parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
 	if (!request.Get()) {
 		error = WinHttpError(::GetLastError());
@@ -107,7 +112,8 @@ bool HttpClient::Get(std::wstring const& url, std::vector<std::wstring> const& h
 		error = stop.stop_requested() ? L"Canceled." : WinHttpError(::GetLastError());
 		return false;
 		};
-	if (!::WinHttpSendRequest(request.Get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+	auto data = body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(body.data());
+	if (!::WinHttpSendRequest(request.Get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0, data, (DWORD)body.size(), (DWORD)body.size(), 0)
 		|| !::WinHttpReceiveResponse(request.Get(), nullptr))
 		return fail();
 

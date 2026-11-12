@@ -80,10 +80,9 @@ namespace {
 			file.Status = status == "unchanged" ? FileStatus::Identical : FileStatus::Modified;
 			file.OldPath = file.NewPath = name;
 		}
-		if (file.HasSide(false))
-			file.OldRef = oldRef;
-		if (file.HasSide(true))
-			file.NewRef = newRef;
+		// both, even for a side the file isn't on: a comment on a deleted file's lines needs the head's commit
+		file.OldRef = oldRef;
+		file.NewRef = newRef;
 		return file;
 	}
 
@@ -335,7 +334,8 @@ void GitHubSource::AttachReviewComments(std::vector<FileEntry>& files, std::vect
 	struct Thread {
 		std::wstring Path;
 		bool Right{ true };
-		int Line{ 0 };		// 0: outdated (on an older commit's lines)
+		int Line{ 0 }, StartLine{ 0 };	// Line 0: outdated (on an older commit's lines)
+		int64_t Id{ 0 };
 		std::vector<ReviewComment> Comments;
 	};
 	std::vector<Thread> threads;
@@ -355,6 +355,8 @@ void GitHubSource::AttachReviewComments(std::vector<FileEntry>& files, std::vect
 		thread.Path = Text(c.value("path", json()));
 		thread.Right = c.value("side", std::string("RIGHT")) != "LEFT";
 		thread.Line = c.contains("line") && c["line"].is_number() ? c["line"].get<int>() : 0;
+		thread.StartLine = c.contains("start_line") && c["start_line"].is_number() ? c["start_line"].get<int>() : 0;
+		thread.Id = id;
 		thread.Comments.push_back(std::move(comment));
 		byId[id] = threads.size();
 		threads.push_back(std::move(thread));
@@ -369,7 +371,13 @@ void GitHubSource::AttachReviewComments(std::vector<FileEntry>& files, std::vect
 			file->OutdatedThreads++;
 			continue;
 		}
-		file->Threads.push_back({ thread.Right, thread.Line, std::move(thread.Comments) });
+		ReviewThread review;
+		review.Right = thread.Right;
+		review.Line = thread.Line;
+		review.StartLine = thread.StartLine;
+		review.Id = thread.Id;
+		review.Comments = std::move(thread.Comments);
+		file->Threads.push_back(std::move(review));
 	}
 }
 
@@ -421,6 +429,47 @@ std::wstring GitHubSource::MakePullRequestOverview(json const& pr, std::vector<j
 			overview += entry.Block + L"---\n\n";
 	}
 	return overview;
+}
+
+bool GitHubSource::PostComment(FileEntry const& file, CommentRequest const& request, ReviewComment& posted, int64_t& threadId,
+	std::stop_token stop, std::wstring& error) const {
+	auto repo = m_Target.GetRepo();
+	json body{ { "body", Strings::ToUtf8(request.Body) } };
+	std::wstring path;
+	if (request.ReplyTo) {
+		path = std::format(L"/repos/{}/pulls/{}/comments/{}/replies", repo, m_Target.Number, request.ReplyTo);
+	}
+	else {
+		// a comment is on the head commit, LEFT meaning the lines of the base it's compared with
+		std::wstring headRepo, headSha;
+		if (!SplitRef(file.NewRef, headRepo, headSha)) {
+			error = L"The pull request's head commit isn't known.";
+			return false;
+		}
+		body["commit_id"] = Strings::ToUtf8(headSha);
+		body["path"] = Strings::ToUtf8(request.Right || file.OldPath.empty() ? file.GetPath() : file.OldPath);
+		body["side"] = request.Right ? "RIGHT" : "LEFT";
+		body["line"] = request.Line;
+		if (request.StartLine > 0 && request.StartLine < request.Line) {
+			body["start_line"] = request.StartLine;
+			body["start_side"] = request.Right ? "RIGHT" : "LEFT";
+		}
+		path = std::format(L"/repos/{}/pulls/{}/comments", repo, m_Target.Number);
+	}
+	json comment;
+	try {
+		if (!m_Client->PostJson(path, body, comment, stop, error))
+			return false;
+		posted.Author = Login(comment);
+		posted.Date = FormatDate(Text(comment.value("created_at", json())));
+		posted.Body = Text(comment.value("body", json()));
+		threadId = request.ReplyTo ? request.ReplyTo : comment.value("id", (int64_t)0);
+	}
+	catch (std::exception const& e) {
+		error = L"GitHub's answer wasn't as expected: " + Strings::FromUtf8(e.what());
+		return false;
+	}
+	return true;
 }
 
 bool GitHubSource::LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const {
