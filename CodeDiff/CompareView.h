@@ -4,6 +4,7 @@
 #include "BackgroundWorker.h"
 #include "SyntaxHighlighter.h"
 #include "ThreadWindow.h"
+#include "FilePane.h"
 #include <TreeListView.h>
 #include <CustomSplitterWindow.h>
 #include <MarkdownView.h>
@@ -58,6 +59,9 @@ public:
 	void Highlight(std::wstring const& text, UINT flags);
 	std::wstring GetFindText() const;	// the selection, if it's on one line: what to look for
 
+	// the file tree's filter box (Ctrl+E); false for a single file (no tree)
+	bool FocusFilter();
+
 	bool CanMakeWholePatch() const;
 	void MakeWholePatch(std::wstring const& savePath);
 	std::wstring GetWholePatchName() const;
@@ -90,6 +94,8 @@ public:
 		MESSAGE_HANDLER(WM_REVIEWDONE, OnReviewDone)
 		MESSAGE_HANDLER(WM_PATCHDONE, OnPatchDone)
 		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
+		MESSAGE_HANDLER(WM_CONTEXTMENU, OnContextMenu)
+		COMMAND_HANDLER(CFilePane::IdFilter, EN_CHANGE, OnFilterChange)
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
 		NOTIFY_CODE_HANDLER(DFVN_TEXTCHANGED, OnTextChanged)
@@ -172,6 +178,10 @@ private:
 	LRESULT OnEnumDone(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnLoadDone(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnThemeChanged(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnContextMenu(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnFilterChange(WORD, WORD, HWND, BOOL&);
+	// a folder item's path (its parents' names and its own, with the source's separator)
+	std::wstring GetFolderPath(HTLITEM item) const;
 	LRESULT OnDiffContextMenu(int, LPNMHDR, BOOL&);
 	LRESULT OnDiffDone(int, LPNMHDR, BOOL&);
 	LRESULT OnTextChanged(int, LPNMHDR, BOOL&);
@@ -240,7 +250,9 @@ private:
 	static int CALLBACK CompareTreeItems(HTLITEM a, HTLITEM b, LPARAM view);
 
 	CCustomSplitterWindow m_Splitter;
+	CFilePane m_FilePane;				// the filter box over the tree
 	CTreeListViewCtrl m_Tree;
+	std::wstring m_FilterText;			// the tree shows the files whose paths have it
 	CDiffViewCtrl m_Diff;
 	HWND m_LastFocus{ nullptr };		// when the tab was hidden, to give it back
 	bool m_SplitterSet{ false };		// the list's width, once the view has a size

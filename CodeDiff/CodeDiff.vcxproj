@@ -142,6 +142,7 @@
     <ClInclude Include="CompareFilesDlg.h" />
     <ClInclude Include="CompareView.h" />
     <ClInclude Include="DiffSource.h" />
+    <ClInclude Include="FilePane.h" />
     <ClInclude Include="GitCompareDlg.h" />
     <ClInclude Include="GitHubClient.h" />
     <ClInclude Include="GitHubDlgs.h" />

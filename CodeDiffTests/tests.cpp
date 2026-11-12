@@ -619,6 +619,52 @@ TEST(Patch_FileNames) {
 	CHECK_STR(Patch::FileName(L""), L"changes.patch");
 }
 
+// ---- The file tree --------------------------------------------------------------------------------
+
+TEST(FileEntry_Filter) {
+	FileEntry file;
+	file.OldPath = L"src/OldÉtat.cpp";
+	file.NewPath = L"src/net/Socket.cpp";
+	CHECK(file.Matches(L""));
+	CHECK(file.Matches(L"socket"));
+	CHECK(file.Matches(L"NET/SOCK"));
+	// a renamed file's old name counts too
+	CHECK(file.Matches(L"oldétat"));
+	CHECK(!file.Matches(L"socket.h"));
+	FileEntry added;
+	added.NewPath = L"README.md";
+	CHECK(added.Matches(L"readme") && !added.Matches(L"src"));
+}
+
+TEST(GitHub_WebUrls) {
+	GitHubTarget target;
+	target.Host = L"github.com";
+	target.Owner = L"o";
+	target.Repo = L"r";
+	target.Number = 1;
+	GitHubSource github(target, L"https://api.github.com");
+	FileEntry file;
+	file.OldPath = L"src/a b.cpp";
+	file.NewPath = L"src/a b.cpp";
+	file.OldRef = L"o/r@base1";
+	file.NewRef = L"fork/r@head2";
+	CHECK_STR(github.GetWebUrl(file, true), L"https://github.com/fork/r/blob/head2/src/a%20b.cpp");
+	CHECK_STR(github.GetWebUrl(file, false), L"https://github.com/o/r/blob/base1/src/a%20b.cpp");
+	// a deleted file: its old side
+	FileEntry deleted;
+	deleted.OldPath = L"gone.txt";
+	deleted.OldRef = L"o/r@base1";
+	deleted.NewRef = L"o/r@head2";
+	CHECK_STR(github.GetWebUrl(deleted, true), L"https://github.com/o/r/blob/base1/gone.txt");
+	// Enterprise: its own host
+	target.Host = L"ghe.example.com";
+	GitHubSource enterprise(target, L"");
+	CHECK_STR(enterprise.GetWebUrl(file, true), L"https://ghe.example.com/fork/r/blob/head2/src/a%20b.cpp");
+	// local sources have no page
+	LocalFilePairSource pair(L"a", L"b");
+	CHECK(pair.GetWebUrl(file, true).empty());
+}
+
 // ---- Strings and command lines ------------------------------------------------------------------
 
 TEST(Strings_Urls) {

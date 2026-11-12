@@ -55,3 +55,13 @@ PostedComment* FindPostedComment(std::vector<PostedComment>& posted, FileEntry c
 	}
 	return nullptr;
 }
+
+bool FileEntry::Matches(std::wstring_view filter) const {
+	if (filter.empty())
+		return true;
+	auto has = [&](std::wstring const& path) {
+		return !path.empty() && ::FindNLSStringEx(LOCALE_NAME_INVARIANT, FIND_FROMSTART | LINGUISTIC_IGNORECASE, path.c_str(), (int)path.size(),
+			filter.data(), (int)filter.size(), nullptr, nullptr, nullptr, 0) >= 0;
+		};
+	return has(NewPath) || has(OldPath);
+}

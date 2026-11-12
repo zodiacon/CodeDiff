@@ -81,6 +81,8 @@ struct FileEntry {
 		return !(right ? NewPath : OldPath).empty();
 	}
 	FileEntry Swapped() const;				// the other way around: added is deleted, + is -
+	// the file tree's filter: either path has the text (ignoring case); an empty filter matches everything
+	bool Matches(std::wstring_view filter) const;
 };
 
 // the posted comment (of a submitted review's) that is a pending thread's, or nullptr: by file and line, or, as GitHub
@@ -128,6 +130,11 @@ public:
 	virtual std::wstring GetLocalPath(FileEntry const& file, bool right) const {
 		return {};
 	}
+	// a side's page on the web (the file at its commit on GitHub; the other side if the file isn't on this one); empty:
+	// none
+	virtual std::wstring GetWebUrl(FileEntry const& file, bool right) const {
+		return {};
+	}
 	// review comments can be posted (a pull request's)
 	virtual bool CanComment() const {
 		return false;
@@ -173,6 +180,9 @@ public:
 	}
 	std::wstring GetLocalPath(FileEntry const& file, bool right) const override {
 		return m_Inner->GetLocalPath(file.Swapped(), !right);
+	}
+	std::wstring GetWebUrl(FileEntry const& file, bool right) const override {
+		return m_Inner->GetWebUrl(file.Swapped(), !right);
 	}
 	bool CanComment() const override {
 		return m_Inner->CanComment();

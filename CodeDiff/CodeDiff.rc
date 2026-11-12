@@ -106,6 +106,7 @@ BEGIN
         MENUITEM "&Previous Change\tShift+F7",  ID_VIEW_PREVCHANGE
         MENUITEM "Next &File\tF8",              ID_VIEW_NEXTFILE
         MENUITEM "Previous F&ile\tShift+F8",    ID_VIEW_PREVFILE
+        MENUITEM "&Filter Files\tCtrl+E",       ID_VIEW_FILTERFILES
         MENUITEM "Next C&omment\tCtrl+F7",      ID_VIEW_NEXTCOMMENT
         MENUITEM "Previous Co&mment\tCtrl+Shift+F7", ID_VIEW_PREVCOMMENT
         MENUITEM SEPARATOR
@@ -295,6 +296,7 @@ BEGIN
     "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL
     "F",            ID_EDIT_FIND,           VIRTKEY, CONTROL
     VK_F3,          ID_EDIT_FINDNEXT,       VIRTKEY
+    "E",            ID_VIEW_FILTERFILES,    VIRTKEY, CONTROL
     VK_F3,          ID_EDIT_FINDPREV,       VIRTKEY, SHIFT
     VK_F5,          ID_FILE_RELOAD,         VIRTKEY 
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
@@ -398,6 +400,7 @@ BEGIN
     ID_EDIT_MERGETORIGHT    "Copy the caret's change from the left side over the right\nCopy Change to Right (Alt+Right)"
     ID_FILE_SAVEALLPATCH    "Save a patch of every changed file of the comparison\nSave Patch for All Files"
     ID_EDIT_FIND            "Find text in the diff (or the overview)\nFind (Ctrl+F)"
+    ID_VIEW_FILTERFILES     "Show only the files whose paths have some text\nFilter Files (Ctrl+E)"
     ID_EDIT_FINDNEXT        "Find the next match\nFind Next (F3)"
     ID_EDIT_FINDPREV        "Find the previous match\nFind Previous (Shift+F3)"
     ID_EDIT_COPYALLDIFF     "Copy the unified diff of every changed file of the comparison\nCopy Unified Diff of All Files"

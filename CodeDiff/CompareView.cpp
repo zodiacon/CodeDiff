@@ -57,7 +57,9 @@ LRESULT CCompareView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 	m_PostWorker = std::make_unique<BackgroundWorker>();
 
 	m_Splitter.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
-	m_Tree.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_TABSTOP);
+	m_FilePane.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
+	m_Tree.Create(m_FilePane, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_TABSTOP);
+	m_FilePane.SetTree(m_Tree);
 	m_Tree.SetCallbackMode(true);
 	m_Tree.SetExtendedStyle(m_Tree.GetExtendedStyle() | LVS_EX_DOUBLEBUFFER | LVS_EX_INFOTIP);
 	struct {
@@ -86,7 +88,7 @@ LRESULT CCompareView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 	m_Overview.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_TABSTOP | WS_CLIPCHILDREN | MDVS_CENTERED);
 	auto icon = DpiHelper::SmallIconSize(m_hWnd) * 2;	// the diff scales it to the row
 	m_CommentIcon = (HICON)::LoadImage(_Module.GetResourceInstance(), MAKEINTRESOURCE(IDI_COMMENT), IMAGE_ICON, icon, icon, LR_DEFAULTCOLOR);
-	m_Splitter.SetSplitterPanes(m_Tree, m_Diff);
+	m_Splitter.SetSplitterPanes(m_FilePane, m_Diff);
 	ApplySettings();
 	return 0;
 }
@@ -329,6 +331,141 @@ std::wstring CCompareView::GetFindText() const {
 	if (text.IsEmpty() || text.FindOneOf(L"\r\n") >= 0 || text.GetLength() > 200)
 		return {};
 	return (PCWSTR)text;
+}
+
+//
+// The filter and the tree's menu
+//
+
+bool CCompareView::FocusFilter() {
+	if (!m_Source || m_Source->IsSingleFile())
+		return false;
+	m_FilePane.FocusFilter();
+	return true;
+}
+
+LRESULT CCompareView::OnFilterChange(WORD, WORD, HWND, BOOL&) {
+	auto filter = m_FilePane.GetFilter();
+	if (filter == m_FilterText)
+		return 0;
+	m_FilterText = filter;
+	if (!m_Scanning)
+		BuildTree();
+	return 0;
+}
+
+std::wstring CCompareView::GetFolderPath(HTLITEM item) const {
+	wchar_t separator = std::any_of(m_Files.begin(), m_Files.end(), [](auto& file) {
+		return file.GetPath().find(L'/') != std::wstring::npos;
+		}) ? L'/' : L'\\';
+	std::wstring path;
+	for (; item; item = m_Tree.GetParentItem(item)) {
+		auto data = m_Tree.GetItemData(item);
+		if (data >= 0 || data == OverviewData)
+			continue;
+		auto& name = m_Folders[(size_t)(-1 - data)];
+		path = path.empty() ? name : name + separator + path;
+	}
+	return path;
+}
+
+LRESULT CCompareView::OnContextMenu(UINT, WPARAM, LPARAM lParam, BOOL& bHandled) {
+	// the tree's; the diff has its own (DFVN_CONTEXTMENU). The splitter passes it on as its own (wParam is the
+	// splitter), so it's the tree's by where the click was, or for the keyboard by the focus.
+	POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+	bool keyboard = pt.x == -1 && pt.y == -1;
+	bool tree = false;
+	if (m_Tree && m_Tree.IsWindowVisible()) {
+		if (keyboard) {
+			auto focus = ::GetFocus();
+			tree = focus && (focus == m_Tree || m_Tree.IsChild(focus));
+		}
+		else {
+			CRect rc;
+			m_Tree.GetWindowRect(&rc);
+			tree = rc.PtInRect(pt) != FALSE;
+		}
+	}
+	if (!tree) {
+		bHandled = FALSE;
+		return 0;
+	}
+	HTLITEM item = nullptr;
+	if (keyboard) {
+		// the keyboard (Shift+F10, the menu key): the selected item
+		item = m_Tree.GetSelectedItem();
+		RECT rc{};
+		if (!item || !m_Tree.GetItemRect(item, &rc))
+			return 0;
+		pt = { rc.left + DpiHelper::Scale(24, m_hWnd), rc.bottom };
+		m_Tree.GetListCtrl().ClientToScreen(&pt);
+	}
+	else {
+		POINT client = pt;
+		m_Tree.ScreenToClient(&client);
+		item = m_Tree.HitTest(client);
+		if (item)
+			m_Tree.SelectItem(item, false);
+	}
+	if (!item)
+		return 0;
+	auto data = m_Tree.GetItemData(item);
+	if (data == OverviewData)
+		return 0;
+
+	enum { CmdOpenLeft = 1, CmdOpenRight, CmdExplorer, CmdWeb, CmdCopyPath, CmdCopyFullPath, CmdExpand, CmdCollapse };
+	CMenu menu;
+	menu.CreatePopupMenu();
+	std::wstring local[2], web, path, shown;
+	if (data >= 0) {
+		auto& file = m_Files[(size_t)data];
+		// the sides that are files on disk (a missing side's path is where a copy would go: not there)
+		for (int side = 0; side < 2; side++) {
+			auto p = file.HasSide(side) ? m_Source->GetLocalPath(file, side) : std::wstring();
+			if (!p.empty() && ::PathFileExistsW(p.c_str()))
+				local[side] = p;
+		}
+		shown = !local[1].empty() ? local[1] : local[0];
+		web = m_Source->GetWebUrl(file, true);
+		path = file.GetPath();
+		menu.AppendMenu(MF_STRING | (local[0].empty() ? MF_GRAYED : 0), CmdOpenLeft, L"Open &Left File");
+		menu.AppendMenu(MF_STRING | (local[1].empty() ? MF_GRAYED : 0), CmdOpenRight, L"Open &Right File");
+		menu.AppendMenu(MF_STRING | (shown.empty() ? MF_GRAYED : 0), CmdExplorer, L"Show in &Explorer");
+		if (!web.empty())
+			menu.AppendMenu(MF_STRING, CmdWeb, L"Open on &GitHub");
+		menu.AppendMenu(MF_SEPARATOR);
+		menu.AppendMenu(MF_STRING, CmdCopyPath, L"&Copy Path");
+		menu.AppendMenu(MF_STRING | (shown.empty() ? MF_GRAYED : 0), CmdCopyFullPath, L"Copy &Full Path");
+	}
+	else {
+		path = GetFolderPath(item);
+		menu.AppendMenu(MF_STRING, CmdCopyPath, L"&Copy Path");
+		menu.AppendMenu(MF_SEPARATOR);
+		menu.AppendMenu(MF_STRING, CmdExpand, L"E&xpand All");
+		menu.AppendMenu(MF_STRING, CmdCollapse, L"C&ollapse All");
+	}
+
+	auto open = [&](std::wstring const& target) {
+		auto result = (INT_PTR)::ShellExecuteW(m_hWnd, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+		if (result <= 32)
+			AtlMessageBox(GetTopLevelParent(), std::format(L"{}\n\ncouldn't be opened.", target).c_str(), IDS_TITLE, MB_ICONERROR);
+		};
+	switch (menu.TrackPopupMenu(TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, m_hWnd)) {
+		case CmdOpenLeft: open(local[0]); break;
+		case CmdOpenRight: open(local[1]); break;
+		case CmdWeb: open(web); break;
+		case CmdExplorer:
+			if (auto pidl = ::ILCreateFromPathW(shown.c_str())) {
+				::SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0);
+				::ILFree(pidl);
+			}
+			break;
+		case CmdCopyPath: ClipboardHelper::CopyText(m_hWnd, path.c_str()); break;
+		case CmdCopyFullPath: ClipboardHelper::CopyText(m_hWnd, shown.c_str()); break;
+		case CmdExpand: m_Tree.ExpandAll(item); break;
+		case CmdCollapse: m_Tree.CollapseAll(item); break;
+	}
+	return 0;
 }
 
 bool CCompareView::CanMakeWholePatch() const {
@@ -1338,7 +1475,7 @@ void CCompareView::BuildTree() {
 	// the folders of the shown files
 	FolderNode root;
 	for (int i = 0; i < (int)m_Files.size(); i++) {
-		if (!all && m_Files[i].Status == FileStatus::Identical)
+		if ((!all && m_Files[i].Status == FileStatus::Identical) || !m_Files[i].Matches(m_FilterText))
 			continue;
 		auto const& path = m_Files[i].GetPath();
 		auto node = &root;
@@ -1542,6 +1679,8 @@ void CCompareView::GetStatusTexts(std::wstring (&texts)[StatusCount]) const {
 		auto count = m_Order.size();
 		texts[StatusFile] = m_ShowingOverview ? std::wstring(L"Overview")
 			: row >= 0 ? std::format(L"File {} of {}", row + 1, count) : std::format(L"{} file{}", count, count == 1 ? L"" : L"s");
+		if (!m_FilterText.empty())
+			texts[StatusFile] += L" (filtered)";
 	}
 
 	if (m_ShowingOverview)

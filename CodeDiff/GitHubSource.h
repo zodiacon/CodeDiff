@@ -25,6 +25,8 @@ public:
 	std::wstring GetPatchPath(FileEntry const& file, bool right) const override;
 	bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const override;
 	bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const override;
+	// https://<host>/<repo>/blob/<sha>/<path>: the file at the side's commit
+	std::wstring GetWebUrl(FileEntry const& file, bool right) const override;
 	bool CanComment() const override {
 		return m_Target.Kind == GitHubKind::PullRequest;
 	}

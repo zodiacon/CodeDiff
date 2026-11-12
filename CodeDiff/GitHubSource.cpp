@@ -435,6 +435,16 @@ std::wstring GitHubSource::MakePullRequestOverview(json const& pr, std::vector<j
 	return overview;
 }
 
+std::wstring GitHubSource::GetWebUrl(FileEntry const& file, bool right) const {
+	if (!file.HasSide(right))
+		right = !right;
+	std::wstring repo, sha;
+	if (!file.HasSide(right) || !SplitRef(right ? file.NewRef : file.OldRef, repo, sha))
+		return {};
+	auto& path = right ? file.NewPath : file.OldPath;
+	return std::format(L"https://{}/{}/blob/{}/{}", m_Target.Host, repo, sha, Strings::UrlEncode(path, "/"));
+}
+
 bool GitHubSource::PostComment(FileEntry const& file, CommentRequest const& request, ReviewComment& posted, int64_t& threadId,
 	std::stop_token stop, std::wstring& error) const {
 	auto repo = m_Target.GetRepo();
