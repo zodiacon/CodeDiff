@@ -7,6 +7,7 @@ enum class RecentKind {
 	Folders,	// First, Second: the folders
 	Git,		// First: the repository's folder; Second: the base; Third: the head (empty: the working tree)
 	GitHub,		// First: the link
+	Patch,		// First: the patch file
 };
 
 struct RecentItem {

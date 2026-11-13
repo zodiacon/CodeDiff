@@ -11,6 +11,7 @@ Built with C++20 and WTL. It uses the `DiffView`, `TreeListView` and `MarkdownVi
   - two folders: the changed files in a tree, with identical files optional
   - git changes: the working tree against `HEAD`, or any two refs
   - GitHub: a pull request with its overview and conversation, a commit, or a compare between two refs
+  - patch files (`.diff`, `.patch`): git's, `diff -u`'s, svn's, and `git format-patch` mails with their messages
 - **The diff**
   - the changed words within each line are marked
   - unchanged runs fold to 3 or 10 lines of context, or none fold
@@ -39,6 +40,7 @@ CodeDiff <left file> <right file>
 CodeDiff <left folder> <right folder>
 CodeDiff --git <repository folder> [base [head]]
 CodeDiff <GitHub link>
+CodeDiff <patch file>
 CodeDiff <file or folder>
 ```
 
@@ -47,6 +49,12 @@ With `--git`, the base defaults to `HEAD` and leaving out the head compares agai
 **File → Recent Comparisons** reopens the last ten comparisons of any kind. Files in the temp folder, such as git difftool's copies, aren't added.
 
 **Options → General…** sets the diff's font and tab size, and the folders and files that folder comparisons leave out (names separated by `;`, with `*` and `?` as wildcards).
+
+### Patch files
+
+Open a `.diff` or `.patch` file with **File → Open Patch…**, on the command line, or by dropping it on the window. Each file in the patch is listed in the tree. Since a patch has only its hunks, the lines between them show as "N lines not in the patch". For `git format-patch` output, the Overview shows each mail's subject, author, date and message. Swap Sides turns the patch around. Save Patch for All Files writes the parts as they were.
+
+To open patch files from Explorer, check **Options → General… → List CodeDiff in Explorer's "Open with"**. That adds CodeDiff to the Open with menu for `.diff` and `.patch` files. Windows lets only you make it the default app, so choose "Always" there if you want that.
 
 ### GitHub links
 
@@ -78,6 +86,7 @@ To post comments, the token needs write access to pull requests.
 |---|---|
 | Ctrl+O / Ctrl+Shift+O | Compare files / folders |
 | Ctrl+G / Ctrl+Shift+G | Open from GitHub / compare git changes |
+| Ctrl+Shift+P | Open a patch file |
 | F5 | Reload |
 | F7 / Shift+F7 | Next / previous change |
 | F8 / Shift+F8 | Next / previous file |

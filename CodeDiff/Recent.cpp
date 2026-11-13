@@ -12,6 +12,7 @@ namespace {
 		{ RecentKind::Folders, L"folders" },
 		{ RecentKind::Git, L"git" },
 		{ RecentKind::GitHub, L"github" },
+		{ RecentKind::Patch, L"patch" },
 	};
 
 	std::wstring Compact(std::wstring const& path, int max) {
@@ -35,7 +36,7 @@ std::wstring RecentItem::Serialize() const {
 		if (kind.Kind == Kind)
 			text = kind.Name;
 	text += L'\t' + First;
-	if (Kind != RecentKind::GitHub)
+	if (Kind != RecentKind::GitHub && Kind != RecentKind::Patch)
 		text += L'\t' + Second;
 	if (Kind == RecentKind::Git)
 		text += L'\t' + Third;
@@ -58,7 +59,7 @@ std::optional<RecentItem> RecentItem::Parse(std::wstring_view text) {
 			item.Kind = kind.Kind;
 			known = true;
 		}
-	size_t count = item.Kind == RecentKind::GitHub ? 2 : item.Kind == RecentKind::Git ? 4 : 3;
+	size_t count = item.Kind == RecentKind::GitHub || item.Kind == RecentKind::Patch ? 2 : item.Kind == RecentKind::Git ? 4 : 3;
 	if (!known || parts.size() != count || parts[1].empty())
 		return std::nullopt;
 	item.First = parts[1];
@@ -83,6 +84,8 @@ std::wstring RecentItem::Label(int maxPath) const {
 			if (auto target = GitHubUrl::Parse(First))
 				return L"GitHub: " + target->ToString();
 			return L"GitHub: " + First;
+		case RecentKind::Patch:
+			return L"Patch: " + Compact(First, maxPath);
 	}
 	return First;
 }
@@ -92,6 +95,8 @@ bool RecentItem::SameAs(RecentItem const& other) const {
 		return false;
 	if (Kind == RecentKind::GitHub)
 		return First == other.First;
+	if (Kind == RecentKind::Patch)
+		return SamePath(First, other.First);
 	return SamePath(First, other.First) && (Kind == RecentKind::Git ? Second == other.Second && Third == other.Third : SamePath(Second, other.Second));
 }
 

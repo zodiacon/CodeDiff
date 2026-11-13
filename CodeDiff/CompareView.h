@@ -104,6 +104,7 @@ public:
 		NOTIFY_CODE_HANDLER(DFVN_ANNOTATIONSHOW, OnAnnotationShow)
 		NOTIFY_CODE_HANDLER(DFVN_ANNOTATIONHIDE, OnAnnotationHide)
 		NOTIFY_CODE_HANDLER(DFVN_GUTTERADD, OnGutterAdd)
+		NOTIFY_CODE_HANDLER(DFVN_PATCHGAP, OnPatchGap)
 		NOTIFY_CODE_HANDLER(MDVN_LINKCLICK, OnLinkClick)
 		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
 		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnTreeGetDispInfo)
@@ -151,6 +152,7 @@ private:
 		FileEntry File;
 		bool Ok{ false };
 		DecodedText Texts[2];
+		std::wstring Patch;		// a patch file's: its part, as it is
 		std::wstring Error;
 	};
 	struct PatchResult {
@@ -163,8 +165,12 @@ private:
 		int File;	// index into m_Files
 		bool Ok;
 		DecodedText Texts[2];
+		bool IsPatch{ false };	// a patch file's: Patch, not Texts
+		std::wstring Patch;
 		std::wstring Error;
 	};
+	// OnLoadDone's for a patch file's file: its part shown with SetPatch
+	void ShowPatch(LoadResult& result, std::wstring const (&titles)[2]);
 
 	void OnFinalMessage(HWND) override;
 
@@ -180,6 +186,7 @@ private:
 	LRESULT OnLoadDone(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnThemeChanged(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnContextMenu(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnPatchGap(int, LPNMHDR, BOOL&);
 	LRESULT OnDpiChanged(UINT, WPARAM, LPARAM, BOOL&);
 	// the diff's font from the settings, at the view's DPI (made again only when either changed)
 	void UpdateDiffFont();

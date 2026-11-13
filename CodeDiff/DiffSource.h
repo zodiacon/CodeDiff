@@ -125,6 +125,15 @@ public:
 	virtual bool Enumerate(SourceListing& listing, std::atomic<int>& progress, std::stop_token stop, std::wstring& error) const = 0;
 	virtual bool LoadText(FileEntry const& file, bool right, DecodedText& text, std::stop_token stop, std::wstring& error) const = 0;
 
+	// a patch file's: the files are shown from their parts of the patch (LoadPatch, on a worker thread; a file's headers
+	// and hunks, for DiffView's SetPatch), not from texts (LoadText isn't used)
+	virtual bool IsPatch() const {
+		return false;
+	}
+	virtual bool LoadPatch(FileEntry const& file, std::wstring& patch, std::wstring& error) const {
+		error = L"Not a patch.";
+		return false;
+	}
 	// the file on disk a side is, to save a merged text to (it may not be there yet: a file copied to the other folder);
 	// empty: the side can't be saved (GitHub's, a commit's)
 	virtual std::wstring GetLocalPath(FileEntry const& file, bool right) const {
@@ -181,6 +190,11 @@ public:
 	std::wstring GetLocalPath(FileEntry const& file, bool right) const override {
 		return m_Inner->GetLocalPath(file.Swapped(), !right);
 	}
+	bool IsPatch() const override {
+		return m_Inner->IsPatch();
+	}
+	// the inner patch turned around
+	bool LoadPatch(FileEntry const& file, std::wstring& patch, std::wstring& error) const override;
 	std::wstring GetWebUrl(FileEntry const& file, bool right) const override {
 		return m_Inner->GetWebUrl(file.Swapped(), !right);
 	}

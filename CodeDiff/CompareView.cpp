@@ -503,7 +503,8 @@ void CCompareView::MakeWholePatch(std::wstring const& savePath) {
 		for (auto& file : files) {
 			PatchFile entry;
 			entry.File = file;
-			entry.Ok = source->LoadText(file, false, entry.Texts[0], stop, entry.Error)
+			entry.Ok = source->IsPatch() ? source->LoadPatch(file, entry.Patch, entry.Error)
+				: source->LoadText(file, false, entry.Texts[0], stop, entry.Error)
 				&& source->LoadText(file, true, entry.Texts[1], stop, entry.Error);
 			if (stop.stop_requested())
 				return;
@@ -523,6 +524,15 @@ LRESULT CCompareView::OnPatchDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		auto& file = f.File;
 		auto oldPath = file.HasSide(false) ? result->Source->GetPatchPath(file, false) : L"";
 		auto newPath = file.HasSide(true) ? result->Source->GetPatchPath(file, true) : L"";
+		if (result->Source->IsPatch() && f.Ok) {
+			// a patch file's part: as it was
+			patch += Patch::ToLf(f.Patch);
+			if (!patch.empty() && patch.back() != L'\n')
+				patch += L'\n';
+			count++;
+			binary += file.Binary ? 1 : 0;
+			continue;
+		}
 		bool isBinary = f.Ok && (f.Texts[0].Binary || f.Texts[1].Binary);
 		ATL::CString unified;
 		if (f.Ok && !isBinary) {
@@ -831,7 +841,9 @@ void CCompareView::ShowFile(int index) {
 		auto result = std::make_unique<LoadResult>();
 		result->Request = request;
 		result->File = index;
-		result->Ok = source->LoadText(file, false, result->Texts[0], stop, result->Error)
+		result->IsPatch = source->IsPatch();
+		result->Ok = result->IsPatch ? source->LoadPatch(file, result->Patch, result->Error)
+			: source->LoadText(file, false, result->Texts[0], stop, result->Error)
 			&& source->LoadText(file, true, result->Texts[1], stop, result->Error);
 		if (!stop.stop_requested())
 			PostResult(hWnd, WM_LOADDONE, std::move(result));
@@ -854,6 +866,10 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		m_Error = result->Error;
 		ClearDiff(titles[0], titles[1]);
 		AtlMessageBox(GetTopLevelParent(), result->Error.c_str(), IDS_TITLE, MB_ICONERROR);
+		return 0;
+	}
+	if (result->IsPatch) {
+		ShowPatch(*result, titles);
 		return 0;
 	}
 	if (result->Texts[0].Binary || result->Texts[1].Binary) {
@@ -901,6 +917,48 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		AddThreads();
 		UpdateFileStats();
 	}
+	return 0;
+}
+
+void CCompareView::ShowPatch(LoadResult& result, std::wstring const (&titles)[2]) {
+	auto& file = m_Files[m_Current];
+	m_Diff.EnableMerge(0);
+	m_LeaveAnswered = -1;
+	for (int side = 0; side < 2; side++) {
+		m_SidePaths[side].clear();
+		m_WriteTimes[side] = 0;
+	}
+	if (file.Binary) {
+		m_Error = L"Binary file";
+		ClearDiff(L"(binary) " + titles[0], L"(binary) " + titles[1]);
+		return;
+	}
+	if (result.Patch.find(L"\n@@ -") == std::wstring::npos && !result.Patch.starts_with(L"@@ -")) {
+		// renamed, or its mode changed: no lines
+		ClearDiff(titles[0], titles[1]);
+		return;
+	}
+	m_Diff.ClearAnnotations();
+	m_Diff.ClearGutterIcons();
+	m_Diff.SetTitles(titles[0].c_str(), titles[1].c_str());
+	if (!m_Diff.SetPatch(result.Patch.c_str(), (int)result.Patch.size())) {
+		auto error = m_Diff.GetPatchError();
+		m_Error = std::wstring(error);
+		ClearDiff(titles[0], titles[1]);
+		AtlMessageBox(GetTopLevelParent(), std::format(L"{}\n\ncan't be shown: {}", file.GetPath(), (PCWSTR)error).c_str(), IDS_TITLE, MB_ICONERROR);
+		return;
+	}
+	// highlighting: the lines the patch has (the others are empty)
+	auto left = m_Diff.GetText(false), right = m_Diff.GetText(true);
+	std::vector<uint32_t> states[2];
+	auto highlighter = MakeHighlighter(file.GetPath(), std::wstring_view(left, left.GetLength()), std::wstring_view(right, right.GetLength()), states);
+	InstallHighlighter(std::move(highlighter), states);
+	UpdateFileStats();
+}
+
+LRESULT CCompareView::OnPatchGap(int, LPNMHDR, BOOL&) {
+	// a patch file has only its hunks: the lines between them aren't anywhere
+	::MessageBeep(MB_OK);
 	return 0;
 }
 

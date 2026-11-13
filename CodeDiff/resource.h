@@ -52,6 +52,7 @@
 #define IDC_TABSIZE                     1027
 #define IDC_TABSPIN                     1028
 #define IDC_IGNORE                      1029
+#define IDC_ASSOCIATE                   1030
 #define ID_WINDOW_CLOSE                 32772
 #define ID_WINDOW_CLOSE_ALL             32773
 #define ID_FILE_COMPARE                 32800
@@ -96,6 +97,7 @@
 #define ID_FILE_RECENT_NONE             32839
 #define ID_FILE_RECENT_FIRST            32840
 #define ID_FILE_RECENT_LAST             32849
+#define ID_FILE_OPENPATCH               32850
 #define ID_PANE_CHANGE                  32900
 #define ID_PANE_LINES                   32901
 #define ID_PANE_ENCODING                32902
@@ -107,8 +109,8 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        212
-#define _APS_NEXT_COMMAND_VALUE         32850
-#define _APS_NEXT_CONTROL_VALUE         1030
+#define _APS_NEXT_COMMAND_VALUE         32851
+#define _APS_NEXT_CONTROL_VALUE         1031
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

@@ -16,6 +16,9 @@
 #include "LocalSources.h"
 #include "Patch.h"
 #include "Recent.h"
+#include "PatchReader.h"
+#include "PatchSource.h"
+#include "FileAssociation.h"
 #include <cstdio>
 
 CAppModule _Module;
@@ -664,12 +667,288 @@ TEST(Folders_IgnoreWildcards) {
 	::RemoveDirectoryW(root.c_str());
 }
 
+// ---- Patch files ----------------------------------------------------------------------------------
+
+static const wchar_t* GitPatch = LR"(diff --git a/src/app.cpp b/src/app.cpp
+index 1111111..2222222 100644
+--- a/src/app.cpp
++++ b/src/app.cpp
+@@ -1,4 +1,4 @@
+ int main() {
+--- a removed line that looks like a header
+-	return 1;
++	return 0;
+ }
+@@ -10,2 +10,3 @@ void f()
+ a
++b
+ c
+\ No newline at end of file
+diff --git a/new.txt b/new.txt
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/new.txt
+@@ -0,0 +1,2 @@
++one
++two
+diff --git a/old.txt b/old.txt
+deleted file mode 100644
+index 4444444..0000000
+--- a/old.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-gone
+diff --git a/docs/a b.md b/docs/c d.md
+similarity index 100%
+rename from docs/a b.md
+rename to docs/c d.md
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/logo.png b/logo.png
+index 5555555..6666666 100644
+GIT binary patch
+literal 10
+RcmZ?wbhEHbWME(b0ssI2
+
+literal 0
+HcmV?d00001
+
+diff --git "a/tab\there.txt" "b/tab\there.txt"
+index 7777777..8888888 100644
+--- "a/tab\there.txt"
++++ "b/tab\there.txt"
+@@ -1 +1 @@
+-x
++y
+)";
+
+TEST(PatchReader_Git) {
+	PatchReader::Result result;
+	std::wstring error;
+	CHECK(PatchReader::Parse(GitPatch, result, error));
+	auto& files = result.Files;
+	CHECK(files.size() == 7);
+	if (files.size() != 7)
+		return;
+	// the "--- " line inside the hunk is a removed line, counted
+	CHECK_STR(files[0].OldPath, L"src/app.cpp");
+	CHECK_STR(files[0].NewPath, L"src/app.cpp");
+	CHECK(files[0].Status == FileStatus::Modified && files[0].Additions == 2 && files[0].Deletions == 2 && files[0].HasHunks);
+	CHECK(files[0].Text.starts_with(L"diff --git a/src/app.cpp") && files[0].Text.ends_with(L"\\ No newline at end of file\n"));
+	CHECK(files[1].Status == FileStatus::Added && files[1].OldPath.empty() && files[1].NewPath == L"new.txt" && files[1].Additions == 2);
+	CHECK(files[2].Status == FileStatus::Deleted && files[2].OldPath == L"old.txt" && files[2].NewPath.empty() && files[2].Deletions == 1);
+	// a rename with no hunks: from rename from/to (with spaces)
+	CHECK(files[3].Status == FileStatus::Renamed && files[3].OldPath == L"docs/a b.md" && files[3].NewPath == L"docs/c d.md" && !files[3].HasHunks);
+	// only the mode: from the diff --git line
+	CHECK(files[4].Status == FileStatus::Modified && files[4].NewPath == L"run.sh" && !files[4].HasHunks);
+	CHECK(files[5].Binary && files[5].NewPath == L"logo.png" && files[5].Text.find(L"literal 0") != std::wstring::npos);
+	// a quoted path
+	CHECK_STR(files[6].NewPath, L"tab\there.txt");
+	CHECK(result.Overview.empty());
+
+	// a git diff that isn't a patch's first thing, and CR LF
+	std::wstring crlf = L"Some notes\r\n\r\n";
+	for (auto p = GitPatch; *p; p++)
+		crlf += *p == L'\n' ? std::wstring(L"\r\n") : std::wstring(1, *p);
+	CHECK(PatchReader::Parse(crlf, result, error) && result.Files.size() == 7 && result.Files[0].Deletions == 2);
+	// only text before the files: no overview
+	CHECK(result.Overview.empty());
+
+	CHECK(!PatchReader::Parse(L"just some text\n--- not a patch\n", result, error) && !error.empty());
+	CHECK(!PatchReader::Parse(L"", result, error));
+}
+
+TEST(PatchReader_Plain) {
+	// diff -ruN of two folders, with "Only in" between files
+	auto plain = LR"(diff -ruN old/a.c new/a.c
+--- old/a.c	2024-01-01 10:00:00.000000000 +0200
++++ new/a.c	2024-01-02 10:00:00.000000000 +0200
+@@ -1,3 +1,3 @@
+ x
+-y
++Y
+ z
+Only in old: junk
+--- old/b.c	2024-01-01 10:00:00.000000000 +0200
++++ new/b.c	2024-01-02 10:00:00.000000000 +0200
+@@ -1 +1,2 @@
+ b
++c
+)";
+	PatchReader::Result result;
+	std::wstring error;
+	CHECK(PatchReader::Parse(plain, result, error));
+	CHECK(result.Files.size() == 2);
+	if (result.Files.size() == 2) {
+		CHECK(result.Files[0].OldPath == L"a.c" && result.Files[0].NewPath == L"a.c" && result.Files[0].Status == FileStatus::Modified);
+		CHECK(result.Files[1].NewPath == L"b.c" && result.Files[1].Additions == 1 && result.Files[1].Deletions == 0);
+		CHECK(result.Files[0].Text.find(L"Only in") == std::wstring::npos);
+	}
+	// svn: Index and =====, the same folder on both sides kept
+	auto svn = LR"(Index: trunk/x.c
+===================================================================
+--- trunk/x.c	(revision 12)
++++ trunk/x.c	(working copy)
+@@ -1 +1 @@
+-a
++b
+)";
+	CHECK(PatchReader::Parse(svn, result, error) && result.Files.size() == 1);
+	if (result.Files.size() == 1)
+		CHECK(result.Files[0].OldPath == L"trunk/x.c" && result.Files[0].NewPath == L"trunk/x.c" && result.Files[0].Text.starts_with(L"Index: "));
+	// hg's a/ b/ without diff --git
+	auto hg = L"diff -r 1 -r 2 f.py\n--- a/f.py\n+++ b/f.py\n@@ -1 +1 @@\n-a\n+b\n";
+	CHECK(PatchReader::Parse(hg, result, error) && result.Files.size() == 1 && result.Files[0].NewPath == L"f.py");
+}
+
+TEST(PatchReader_Mails) {
+	auto mails = LR"(From 1234567890abcdef Mon Sep 17 00:00:00 2001
+From: Jane Doe <jane@example.com>
+Date: Tue, 5 Mar 2024 10:00:00 +0100
+Subject: [PATCH 1/2] Fix the frobnicator when the
+ input is empty
+
+The frobnicator crashed on empty input.
+---
+ a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/a.txt b/a.txt
+index 1..2 100644
+--- a/a.txt
++++ b/a.txt
+@@ -1 +1 @@
+-a
++b
+--
+2.43.0
+
+From abcdef1234567890 Mon Sep 17 00:00:00 2001
+From: Jane Doe <jane@example.com>
+Date: Tue, 5 Mar 2024 10:05:00 +0100
+Subject: [PATCH 2/2] Second
+
+---
+ a.txt | 2 +-
+
+diff --git a/a.txt b/a.txt
+index 2..3 100644
+--- a/a.txt
++++ b/a.txt
+@@ -1 +1 @@
+-b
++c
+--
+2.43.0
+)";
+	PatchReader::Result result;
+	std::wstring error;
+	CHECK(PatchReader::Parse(mails, result, error));
+	CHECK(result.Files.size() == 2);
+	if (result.Files.size() == 2) {
+		// the signature isn't in the file's part
+		CHECK(result.Files[0].Text.ends_with(L"+b\n") && result.Files[1].Text.ends_with(L"+c\n"));
+	}
+	auto& o = result.Overview;
+	CHECK(o.find(L"## \\[PATCH 1/2\\] Fix the frobnicator when the input is empty") != std::wstring::npos);
+	CHECK(o.find(L"**From:** Jane Doe \\<jane@example.com\\>") != std::wstring::npos);
+	CHECK(o.find(L"**Date:** Tue, 5 Mar 2024 10:00:00 +0100") != std::wstring::npos);
+	CHECK(o.find(L"The frobnicator crashed on empty input.") != std::wstring::npos);
+	CHECK(o.find(L"## \\[PATCH 2/2\\] Second") != std::wstring::npos);
+	// no diffstat, no signature
+	CHECK(o.find(L"1 file changed") == std::wstring::npos && o.find(L"2.43.0") == std::wstring::npos);
+}
+
+TEST(PatchReader_Reverse) {
+	auto part = L"diff --git a/x b/y\nsimilarity index 80%\nrename from x\nrename to y\n--- a/x\n+++ b/y\n@@ -1,4 +1,5 @@ ctx\n a\n-b\n-c\n+B\n+C\n+D\n d\n-e\n\\ No newline at end of file\n+e\n";
+	auto reversed = PatchReader::Reverse(part);
+	CHECK_STR(reversed, L"diff --git a/x b/y\nsimilarity index 80%\nrename from y\nrename to x\n--- b/y\n+++ a/x\n@@ -1,5 +1,4 @@ ctx\n a\n-B\n-C\n-D\n+b\n+c\n d\n-e\n+e\n\\ No newline at end of file\n");
+	// twice: as it was
+	CHECK_STR(PatchReader::Reverse(reversed), part);
+	CHECK_STR(PatchReader::Reverse(L"new file mode 100644\n--- /dev/null\n+++ b/n\n@@ -0,0 +1 @@\n+n\n"),
+		L"deleted file mode 100644\n--- b/n\n+++ /dev/null\n@@ -1 +0,0 @@\n-n\n");
+}
+
+TEST(PatchReader_Names) {
+	CHECK_STR(PatchReader::Unquote(L"\"a\\tb\\303\\251.txt\""), L"a\tb\u00E9.txt");
+	CHECK_STR(PatchReader::Unquote(L"\"q\\\"uote\\\\d\""), L"q\"uote\\d");
+	CHECK_STR(PatchReader::Unquote(L"plain name"), L"plain name");
+	CHECK(PatchReader::IsPatchFile(L"C:\\x\\fix.PATCH") && PatchReader::IsPatchFile(L"a.diff"));
+	CHECK(!PatchReader::IsPatchFile(L"C:\\x.diff\\file") && !PatchReader::IsPatchFile(L"patch") && !PatchReader::IsPatchFile(L"a.patches"));
+}
+
+TEST(PatchSource_File) {
+	WCHAR temp[MAX_PATH];
+	::GetTempPathW(MAX_PATH, temp);
+	auto path = std::wstring(temp) + std::format(L"CodeDiffTests-{}.patch", ::GetCurrentProcessId());
+	std::wstring error;
+	std::string utf8 = "\xEF\xBB\xBF--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-caf\xC3\xA9\n+tea\n";
+	CHECK(TextDecoder::WriteFile(path.c_str(), utf8, error));
+	auto source = std::make_shared<PatchFileSource>(path);
+	CHECK(source->IsPatch() && !source->IsSingleFile());
+	CHECK_STR(source->GetTitle(), std::format(L"CodeDiffTests-{}.patch", ::GetCurrentProcessId()));
+	SourceListing listing;
+	std::atomic<int> progress;
+	CHECK(source->Enumerate(listing, progress, {}, error));
+	CHECK(listing.Files.size() == 1);
+	if (listing.Files.size() == 1) {
+		auto& file = listing.Files[0];
+		CHECK(file.Additions == 1 && file.Deletions == 1 && file.NewPath == L"f.txt");
+		std::wstring part;
+		CHECK(source->LoadPatch(file, part, error) && part.find(L"-caf\u00E9\n") != std::wstring::npos);
+		DecodedText text;
+		CHECK(!source->LoadText(file, false, text, {}, error));
+		// swapped: the patch the other way around
+		auto swapped = source->Swapped();
+		CHECK(swapped->IsPatch());
+		SourceListing turned;
+		CHECK(swapped->Enumerate(turned, progress, {}, error) && turned.Files.size() == 1);
+		if (turned.Files.size() == 1) {
+			CHECK(swapped->LoadPatch(turned.Files[0], part, error));
+			CHECK_STR(part, L"--- b/f.txt\n+++ a/f.txt\n@@ -1 +1 @@\n-tea\n+caf\u00E9\n");
+		}
+	}
+	::DeleteFileW(path.c_str());
+	listing = {};
+	CHECK(!source->Enumerate(listing, progress, {}, error) && !error.empty());
+}
+
+TEST(FileAssociation_OpenWith) {
+	// a key of the tests', never the user's Software\Classes
+	auto classes = std::format(L"Software\\CodeDiffTests-{}\\Classes", ::GetCurrentProcessId());
+	auto parent = classes.substr(0, classes.rfind(L'\\'));
+	std::wstring exe = LR"(C:\Program Files\CodeDiff\CodeDiff.exe)";
+	CHECK(!FileAssociation::IsRegistered(exe, classes.c_str()));
+	CHECK(FileAssociation::Register(exe, classes.c_str()));
+	CHECK(FileAssociation::IsRegistered(exe, classes.c_str()));
+	// another copy of the exe: not this one's
+	CHECK(!FileAssociation::IsRegistered(LR"(D:\other\CodeDiff.exe)", classes.c_str()));
+	CRegKey command;
+	CHECK(command.Open(HKEY_CURRENT_USER, (classes + L"\\CodeDiff.Patch\\shell\\open\\command").c_str(), KEY_READ) == ERROR_SUCCESS);
+	WCHAR value[512];
+	ULONG size = _countof(value);
+	CHECK(command.QueryStringValue(nullptr, value, &size) == ERROR_SUCCESS);
+	CHECK_STR(std::wstring(value), LR"("C:\Program Files\CodeDiff\CodeDiff.exe" "%1")");
+	command.Close();
+	CHECK(FileAssociation::Unregister(classes.c_str()));
+	CHECK(!FileAssociation::IsRegistered(exe, classes.c_str()));
+	// twice is fine
+	CHECK(FileAssociation::Unregister(classes.c_str()));
+	::RegDeleteTreeW(HKEY_CURRENT_USER, parent.c_str());
+}
+
 TEST(Recent_List) {
 	RecentItem files{ RecentKind::Files, LR"(C:\a\x.cpp)", LR"(C:\b\x.cpp)" };
 	RecentItem git{ RecentKind::Git, LR"(C:\repo)", L"HEAD", L"" };
 	RecentItem github{ RecentKind::GitHub, L"https://github.com/o/r/pull/7" };
+	RecentItem patch{ RecentKind::Patch, LR"(C:\p\fix.patch)" };
+	CHECK_STR(patch.Serialize(), L"patch\tC:\\p\\fix.patch");
+	CHECK_STR(patch.Label(), L"Patch: C:\\p\\fix.patch");
+	CHECK(patch.SameAs({ RecentKind::Patch, LR"(c:\P\FIX.patch)" }) && !patch.SameAs({ RecentKind::GitHub, patch.First }));
 	// round trips
-	for (auto& item : { files, git, github }) {
+	for (auto& item : { files, git, github, patch }) {
 		auto back = RecentItem::Parse(item.Serialize());
 		CHECK(back && back->Kind == item.Kind && back->First == item.First && back->Second == item.Second && back->Third == item.Third);
 	}

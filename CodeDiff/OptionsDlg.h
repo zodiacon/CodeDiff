@@ -31,4 +31,5 @@ private:
 	int m_FontWeight{ FW_NORMAL };
 	bool m_FontItalic{ false };
 	CFont m_SampleFont;
+	bool m_Associated{ false };	// as it was when the dialog opened
 };

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "DiffSource.h"
+#include "PatchReader.h"
 
 FileEntry FileEntry::Swapped() const {
 	FileEntry file(*this);
@@ -64,4 +65,12 @@ bool FileEntry::Matches(std::wstring_view filter) const {
 			filter.data(), (int)filter.size(), nullptr, nullptr, nullptr, 0) >= 0;
 		};
 	return has(NewPath) || has(OldPath);
+}
+
+bool SwappedSource::LoadPatch(FileEntry const& file, std::wstring& patch, std::wstring& error) const {
+	std::wstring inner;
+	if (!m_Inner->LoadPatch(file.Swapped(), inner, error))
+		return false;
+	patch = PatchReader::Reverse(inner);
+	return true;
 }

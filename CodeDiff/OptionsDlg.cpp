@@ -1,8 +1,15 @@
 #include "pch.h"
 #include "OptionsDlg.h"
 #include "AppSettings.h"
+#include "FileAssociation.h"
 
 namespace {
+	std::wstring GetExePath() {
+		WCHAR path[MAX_PATH * 2];
+		auto len = ::GetModuleFileNameW(nullptr, path, _countof(path));
+		return std::wstring(path, len);
+	}
+
 	constexpr int MinTabSize = 1, MaxTabSize = 16;
 	constexpr int MinFontSize = 6, MaxFontSize = 72;
 }
@@ -19,6 +26,8 @@ LRESULT COptionsDlg::OnInitDialog(UINT, WPARAM, LPARAM, BOOL&) {
 	spin.SetRange(MinTabSize, MaxTabSize);
 	spin.SetPos(std::clamp(settings.TabSize(), MinTabSize, MaxTabSize));
 	SetDlgItemText(IDC_IGNORE, settings.FolderIgnore().c_str());
+	m_Associated = FileAssociation::IsRegistered(GetExePath());
+	CheckDlgButton(IDC_ASSOCIATE, m_Associated ? BST_CHECKED : BST_UNCHECKED);
 	CenterWindow(GetParent());
 	return TRUE;
 }
@@ -92,6 +101,13 @@ LRESULT COptionsDlg::OnOK(WORD, WORD, HWND, BOOL&) {
 	CString ignore;
 	GetDlgItemText(IDC_IGNORE, ignore);
 	ignore.Trim();
+
+	bool associate = IsDlgButtonChecked(IDC_ASSOCIATE) == BST_CHECKED;
+	if (associate != m_Associated) {
+		bool ok = associate ? FileAssociation::Register(GetExePath()) : FileAssociation::Unregister();
+		if (!ok)
+			AtlMessageBox(m_hWnd, L"Explorer's \"Open with\" for .diff and .patch files couldn't be changed.", IDS_TITLE, MB_ICONWARNING);
+	}
 
 	auto& settings = AppSettings::Get();
 	settings.FontName(m_FontName);

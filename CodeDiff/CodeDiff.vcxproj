@@ -127,6 +127,9 @@
     <ClCompile Include="Patch.cpp" />
     <ClCompile Include="OptionsDlg.cpp" />
     <ClCompile Include="Recent.cpp" />
+    <ClCompile Include="FileAssociation.cpp" />
+    <ClCompile Include="PatchReader.cpp" />
+    <ClCompile Include="PatchSource.cpp" />
     <ClCompile Include="MainFrm.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
@@ -147,6 +150,9 @@
     <ClInclude Include="FilePane.h" />
     <ClInclude Include="OptionsDlg.h" />
     <ClInclude Include="Recent.h" />
+    <ClInclude Include="FileAssociation.h" />
+    <ClInclude Include="PatchReader.h" />
+    <ClInclude Include="PatchSource.h" />
     <ClInclude Include="GitCompareDlg.h" />
     <ClInclude Include="GitHubClient.h" />
     <ClInclude Include="GitHubDlgs.h" />

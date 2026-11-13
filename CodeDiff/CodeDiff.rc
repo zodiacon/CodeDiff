@@ -59,6 +59,7 @@ BEGIN
         MENUITEM "Compare &Folders...\tCtrl+Shift+O", ID_FILE_COMPAREFOLDERS
         MENUITEM "Open from &GitHub...\tCtrl+G", ID_FILE_OPENGITHUB
         MENUITEM "Compare Git C&hanges...\tCtrl+Shift+G", ID_FILE_GITCOMPARE
+        MENUITEM "Open &Patch...\tCtrl+Shift+P", ID_FILE_OPENPATCH
         MENUITEM "&Reload\tF5",                 ID_FILE_RELOAD
         POPUP "Recent Co&mparisons"
         BEGIN
@@ -218,7 +219,7 @@ BEGIN
     PUSHBUTTON      "Cancel",IDCANCEL,303,71,50,14
 END
 
-IDD_OPTIONS DIALOGEX 0, 0, 300, 176
+IDD_OPTIONS DIALOGEX 0, 0, 300, 210
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Options"
 FONT 9, "Segoe UI", 400, 0, 0x0
@@ -232,12 +233,14 @@ BEGIN
     LTEXT           "&Tab size:",IDC_STATIC,15,70,40,8
     EDITTEXT        IDC_TABSIZE,60,68,30,14,ES_NUMBER
     CONTROL         "",IDC_TABSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,90,68,10,14
-    GROUPBOX        "Comparing folders",IDC_STATIC,7,94,286,56
-    LTEXT           "&Leave out these folders and files (names separated by ;  * and ? are wildcards):",IDC_STATIC,15,107,270,8
-    EDITTEXT        IDC_IGNORE,15,119,270,14,ES_AUTOHSCROLL
-    LTEXT           "For folder comparisons opened from now on.",IDC_STATIC,15,136,270,8
-    DEFPUSHBUTTON   "OK",IDOK,189,156,50,14
-    PUSHBUTTON      "Cancel",IDCANCEL,243,156,50,14
+    GROUPBOX        "Patch files",IDC_STATIC,7,94,286,30
+    CONTROL         "List CodeDiff in Explorer's ""Open &with"" for .diff and .patch files",IDC_ASSOCIATE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,106,270,10
+    GROUPBOX        "Comparing folders",IDC_STATIC,7,128,286,56
+    LTEXT           "&Leave out these folders and files (names separated by ;  * and ? are wildcards):",IDC_STATIC,15,141,270,8
+    EDITTEXT        IDC_IGNORE,15,153,270,14,ES_AUTOHSCROLL
+    LTEXT           "For folder comparisons opened from now on.",IDC_STATIC,15,170,270,8
+    DEFPUSHBUTTON   "OK",IDOK,189,190,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,243,190,50,14
 END
 
 IDD_SUBMITREVIEW DIALOGEX 0, 0, 320, 170
@@ -320,6 +323,7 @@ BEGIN
     "O",            ID_FILE_COMPAREFOLDERS, VIRTKEY, SHIFT, CONTROL
     "G",            ID_FILE_OPENGITHUB,     VIRTKEY, CONTROL
     "G",            ID_FILE_GITCOMPARE,     VIRTKEY, SHIFT, CONTROL
+    "P",            ID_FILE_OPENPATCH,      VIRTKEY, SHIFT, CONTROL
     "S",            ID_FILE_SAVE,           VIRTKEY, CONTROL
     "S",            ID_FILE_SAVEPATCH,      VIRTKEY, SHIFT, CONTROL
     "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL
@@ -463,6 +467,7 @@ BEGIN
     ID_OPTIONS_GENERAL      "The diff's font and tab size, and what folder comparisons leave out\nOptions"
     ID_FILE_RECENT_CLEAR    "Forget the recent comparisons\nClear Recent Comparisons"
     ID_FILE_GITCOMPARE      "Compare a git repository's working tree or commits\nCompare Git Changes (Ctrl+Shift+G)"
+    ID_FILE_OPENPATCH       "Show the changes in a .diff or .patch file\nOpen Patch (Ctrl+Shift+P)"
     ID_VIEW_SYNTAX          "Color keywords, strings and comments by the file's language\nSyntax Highlighting"
     ID_VIEW_NEXTCOMMENT     "Go to the next review comment of the file\nNext Comment (Ctrl+F7)"
     ID_EDIT_ADDCOMMENT      "Comment on the caret's line or the selected lines (a pull request's)\nAdd Comment (Ctrl+Shift+M)"

@@ -34,6 +34,7 @@ public:
 	bool CompareFolders(std::wstring const& left, std::wstring const& right);
 	bool OpenGitHub(GitHubTarget const& target);
 	bool CompareGit(std::wstring const& folder, std::wstring const& base, std::wstring const& head);
+	bool OpenPatch(std::wstring const& path);
 	// the command line: two files or folders, or one (the other is asked for)
 	void ProcessCommandLine(PCWSTR cmdLine);
 
@@ -48,6 +49,7 @@ public:
 		COMMAND_ID_HANDLER(ID_FILE_COMPARE, OnFileCompare)
 		COMMAND_ID_HANDLER(ID_FILE_COMPAREFOLDERS, OnFileCompareFolders)
 		COMMAND_ID_HANDLER(ID_FILE_OPENGITHUB, OnFileOpenGitHub)
+		COMMAND_ID_HANDLER(ID_FILE_OPENPATCH, OnFileOpenPatch)
 		COMMAND_ID_HANDLER(ID_FILE_GITCOMPARE, OnFileGitCompare)
 		COMMAND_ID_HANDLER(ID_OPTIONS_GITHUB, OnOptionsGitHub)
 		COMMAND_ID_HANDLER(ID_OPTIONS_GENERAL, OnOptionsGeneral)
@@ -109,6 +111,7 @@ private:
 	LRESULT OnFileCompare(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileCompareFolders(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileOpenGitHub(WORD, WORD, HWND, BOOL&);
+	LRESULT OnFileOpenPatch(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileGitCompare(WORD, WORD, HWND, BOOL&);
 	LRESULT OnOptionsGitHub(WORD, WORD, HWND, BOOL&);
 	LRESULT OnOptionsGeneral(WORD, WORD, HWND, BOOL&);

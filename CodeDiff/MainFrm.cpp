@@ -16,6 +16,7 @@
 #include "GitCompareDlg.h"
 #include "Patch.h"
 #include "OptionsDlg.h"
+#include "PatchSource.h"
 #include <ClipboardHelper.h>
 
 namespace {
@@ -330,6 +331,32 @@ bool CMainFrame::CompareFolders(std::wstring const& left, std::wstring const& ri
 	return true;
 }
 
+bool CMainFrame::OpenPatch(std::wstring const& path) {
+	if (!::PathFileExistsW(path.c_str()) || ::PathIsDirectoryW(path.c_str())) {
+		ShowError(m_hWnd, std::format(L"File not found:\n{}", path));
+		return false;
+	}
+	if (!Compare(std::make_shared<PatchFileSource>(path)))
+		return false;
+	AddRecent({ RecentKind::Patch, path });
+	return true;
+}
+
+LRESULT CMainFrame::OnFileOpenPatch(WORD, WORD, HWND, BOOL&) {
+	static const COMDLG_FILTERSPEC filters[] = {
+		{ L"Patch Files (*.patch;*.diff)", L"*.patch;*.diff" },
+		{ L"All Files", L"*.*" },
+	};
+	SuspendResumeHook sr;
+	CShellFileOpenDialog dlg(nullptr, FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST, L"patch", filters, _countof(filters));
+	if (dlg.DoModal(m_hWnd) != IDOK)
+		return 0;
+	CString path;
+	dlg.GetFilePath(path);
+	OpenPatch(std::wstring(path));
+	return 0;
+}
+
 //
 // Recent comparisons
 //
@@ -344,7 +371,7 @@ void CMainFrame::AddRecent(RecentItem item) {
 		};
 	if (item.Kind != RecentKind::GitHub) {
 		full(item.First);
-		if (item.Kind != RecentKind::Git)
+		if (item.Kind == RecentKind::Files || item.Kind == RecentKind::Folders)
 			full(item.Second);
 		WCHAR temp[MAX_PATH + 1];
 		auto len = ::GetTempPathW(_countof(temp), temp);
@@ -352,7 +379,8 @@ void CMainFrame::AddRecent(RecentItem item) {
 		WCHAR longTemp[MAX_PATH * 4];
 		if (auto n = ::GetLongPathNameW(tempFolder.c_str(), longTemp, _countof(longTemp)); n > 0 && n < _countof(longTemp))
 			tempFolder = longTemp;
-		if (Recent::IsTemporary(item.First, tempFolder) || (item.Kind != RecentKind::Git && Recent::IsTemporary(item.Second, tempFolder)))
+		bool two = item.Kind == RecentKind::Files || item.Kind == RecentKind::Folders;
+		if (Recent::IsTemporary(item.First, tempFolder) || (two && Recent::IsTemporary(item.Second, tempFolder)))
 			return;
 	}
 	Recent::Add(m_Recent, std::move(item));
@@ -414,6 +442,10 @@ LRESULT CMainFrame::OnFileRecent(WORD, WORD id, HWND, BOOL&) {
 			if (!::PathIsDirectoryW(item.First.c_str()))
 				missing = item.First;
 			break;
+		case RecentKind::Patch:
+			if (!::PathFileExistsW(item.First.c_str()) || ::PathIsDirectoryW(item.First.c_str()))
+				missing = item.First;
+			break;
 		case RecentKind::GitHub:
 			break;
 	}
@@ -429,6 +461,7 @@ LRESULT CMainFrame::OnFileRecent(WORD, WORD id, HWND, BOOL&) {
 		case RecentKind::Files: CompareFiles(item.First, item.Second); break;
 		case RecentKind::Folders: CompareFolders(item.First, item.Second); break;
 		case RecentKind::Git: CompareGit(item.First, item.Second, item.Third); break;
+		case RecentKind::Patch: OpenPatch(item.First); break;
 		case RecentKind::GitHub:
 			if (auto target = GitHubUrl::Parse(item.First))
 				OpenGitHub(*target);
@@ -472,10 +505,12 @@ void CMainFrame::ProcessCommandLine(PCWSTR) {
 			CompareFiles(args[1], args[2]);
 	}
 	else if (count == 2) {
-		// a GitHub link, or a file or folder (the other is asked for)
+		// a GitHub link, a patch file, or a file or folder (the other is asked for)
 		auto target = ::PathFileExistsW(args[1]) ? std::nullopt : GitHubUrl::Parse(args[1]);
 		if (target)
 			OpenGitHub(*target);
+		else if (PatchReader::IsPatchFile(args[1]) && ::PathFileExistsW(args[1]) && !::PathIsDirectoryW(args[1]))
+			OpenPatch(args[1]);
 		else
 			ShowCompareDialog(::PathIsDirectoryW(args[1]) != FALSE, args[1]);
 	}
@@ -497,6 +532,12 @@ LRESULT CMainFrame::OnDropFiles(UINT, WPARAM wParam, LPARAM, BOOL&) {
 
 	if (files.empty())
 		return 0;
+	// patch files: each shown
+	if (std::all_of(files.begin(), files.end(), [](auto& f) { return PatchReader::IsPatchFile(f) && !::PathIsDirectoryW(f.c_str()); })) {
+		for (auto& f : files)
+			OpenPatch(f);
+		return 0;
+	}
 	// two files or folders: compare them; one: the other is asked for
 	bool folder = ::PathIsDirectoryW(files[0].c_str()) != FALSE;
 	if (files.size() == 1) {
