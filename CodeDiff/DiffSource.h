@@ -72,6 +72,8 @@ struct FileEntry {
 	int Additions{ -1 }, Deletions{ -1 };	// lines; -1: not known until the file is compared (or the source says)
 	bool Binary{ false };					// a side was found to be binary
 	std::vector<ReviewThread> Threads;		// review comments on its lines
+	std::wstring Group;						// the tree's top-level item it's under (a patch's commit, when it has
+											// several, which can change the same file); empty: none
 	int OutdatedThreads{ 0 };				// on lines of an older commit: not shown
 
 	std::wstring const& GetPath() const {

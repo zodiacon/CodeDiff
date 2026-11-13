@@ -44,6 +44,9 @@ bool PatchFileSource::Enumerate(SourceListing& listing, std::atomic<int>& progre
 		file.Additions = part.Additions;
 		file.Deletions = part.Deletions;
 		file.OldRef = file.NewRef = std::to_wstring(parts.size());
+		// several commits: each one's files under it (one can change a file another does)
+		if (result.Commits.size() > 1)
+			file.Group = PatchReader::CommitLabel(result, std::max(part.Commit, 0));
 		parts.push_back(std::move(part.Text));
 		listing.Files.push_back(std::move(file));
 		progress++;

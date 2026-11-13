@@ -16,6 +16,7 @@ namespace PatchReader {
 		int Additions{ 0 }, Deletions{ 0 };
 		bool Binary{ false };			// "Binary files differ" or "GIT binary patch": no hunks to show
 		bool HasHunks{ false };			// false: only a mode change, a rename, or binary
+		int Commit{ -1 };				// the mail it's in (Result::Commits); -1: before any
 		std::wstring Text;				// its part of the patch, headers and hunks, with LF line breaks
 	};
 
@@ -23,7 +24,10 @@ namespace PatchReader {
 		std::vector<File> Files;
 		std::wstring Overview;			// Markdown: the mails' subjects, authors, dates and messages; other text before
 										// the first file (or between files) as a code block; empty if none
+		std::vector<std::wstring> Commits;	// the mails' subjects ([PATCH n/m] taken off), in order
 	};
+	// a commit's name for the tree: "2/3 Subject"
+	std::wstring CommitLabel(Result const& result, int commit);
 
 	// false (and why) if there are no files in it
 	bool Parse(std::wstring_view text, Result& result, std::wstring& error);

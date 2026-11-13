@@ -274,7 +274,8 @@ private:
 	std::shared_ptr<IDiffSource> m_Source;
 	std::wstring m_Title, m_Description;	// from the listing (a pull request's), else the source's
 	std::vector<FileEntry> m_Files;		// all of them, as the source listed them
-	std::vector<std::wstring> m_Folders;	// the folder items' names (compacted: src\util)
+	std::vector<std::wstring> m_Folders;	// the folder items' names (compacted: src\util); the groups' first
+	size_t m_GroupCount{ 0 };			// m_Folders' first ones that are FileEntry::Group's (in their order, not a path)
 	std::vector<HTLITEM> m_Items;		// m_Files' items, nullptr for the ones not shown
 	std::vector<int> m_Order;			// into m_Files: the shown files in the tree's order
 	int m_Current{ -1 };				// into m_Files: the file shown or being read

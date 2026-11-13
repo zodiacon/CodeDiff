@@ -361,7 +361,7 @@ std::wstring CCompareView::GetFolderPath(HTLITEM item) const {
 	std::wstring path;
 	for (; item; item = m_Tree.GetParentItem(item)) {
 		auto data = m_Tree.GetItemData(item);
-		if (data >= 0 || data == OverviewData)
+		if (data >= 0 || data == OverviewData || (size_t)(-1 - data) < m_GroupCount)	// a group isn't a folder
 			continue;
 		auto& name = m_Folders[(size_t)(-1 - data)];
 		path = path.empty() ? name : name + separator + path;
@@ -438,8 +438,8 @@ LRESULT CCompareView::OnContextMenu(UINT, WPARAM, LPARAM lParam, BOOL& bHandled)
 		menu.AppendMenu(MF_STRING | (shown.empty() ? MF_GRAYED : 0), CmdCopyFullPath, L"Copy &Full Path");
 	}
 	else {
-		path = GetFolderPath(item);
-		menu.AppendMenu(MF_STRING, CmdCopyPath, L"&Copy Path");
+		path = GetFolderPath(item);	// empty for a group (a patch's commit)
+		menu.AppendMenu(MF_STRING | (path.empty() ? MF_GRAYED : 0), CmdCopyPath, L"&Copy Path");
 		menu.AppendMenu(MF_SEPARATOR);
 		menu.AppendMenu(MF_STRING, CmdExpand, L"E&xpand All");
 		menu.AppendMenu(MF_STRING, CmdCollapse, L"C&ollapse All");
@@ -1530,13 +1530,22 @@ void CCompareView::BuildTree() {
 	bool all = AppSettings::Get().ShowIdentical() || (m_Source && m_Source->IsSingleFile());
 	m_ShowIdentical = AppSettings::Get().ShowIdentical();
 
-	// the folders of the shown files
+	// the folders of the shown files, under their groups (in the order they come)
 	FolderNode root;
+	std::vector<std::pair<std::wstring, std::unique_ptr<FolderNode>>> groups;
 	for (int i = 0; i < (int)m_Files.size(); i++) {
 		if ((!all && m_Files[i].Status == FileStatus::Identical) || !m_Files[i].Matches(m_FilterText))
 			continue;
 		auto const& path = m_Files[i].GetPath();
 		auto node = &root;
+		if (auto& group = m_Files[i].Group; !group.empty()) {
+			auto it = std::find_if(groups.begin(), groups.end(), [&](auto& g) { return g.first == group; });
+			if (it == groups.end()) {
+				groups.emplace_back(group, std::make_unique<FolderNode>());
+				it = groups.end() - 1;
+			}
+			node = it->second.get();
+		}
 		size_t start = 0;
 		for (;;) {
 			auto slash = path.find_first_of(L"\\/", start);
@@ -1558,6 +1567,9 @@ void CCompareView::BuildTree() {
 	m_Tree.BeginUpdate();
 	m_Tree.DeleteAllItems();
 	m_Folders.clear();
+	m_GroupCount = groups.size();
+	for (auto& [name, node] : groups)
+		m_Folders.push_back(name);
 	m_Items.assign(m_Files.size(), nullptr);
 	auto emit = [&](auto& self, FolderNode const& node, HTLITEM parent) -> void {
 		for (auto& [name, sub] : node.Folders) {
@@ -1576,6 +1588,10 @@ void CCompareView::BuildTree() {
 		for (auto index : node.Files)
 			m_Items[index] = m_Tree.InsertItem(parent, TLV_LAST, LPSTR_TEXTCALLBACK, -1, index);
 		};
+	for (size_t g = 0; g < groups.size(); g++) {
+		auto item = m_Tree.InsertItem(TLV_ROOT, TLV_LAST, LPSTR_TEXTCALLBACK, -1, FolderData(g));
+		emit(emit, *groups[g].second, item);
+	}
 	emit(emit, root, TLV_ROOT);
 	m_OverviewItem = m_OverviewText.empty() ? nullptr : m_Tree.InsertItem(TLV_ROOT, TLV_FIRST, LPSTR_TEXTCALLBACK, -1, OverviewData);
 	m_Tree.EndUpdate();
@@ -1601,8 +1617,13 @@ int CCompareView::CompareItems(LPARAM a, LPARAM b) const {
 		return a == OverviewData ? -1 : 1;
 	if ((a < 0) != (b < 0))
 		return a < 0 ? -1 : 1;
-	if (a < 0)
-		return CompareText(m_Folders[-1 - a], m_Folders[-1 - b]);
+	if (a < 0) {
+		// groups in their order, before folders
+		size_t ia = (size_t)(-1 - a), ib = (size_t)(-1 - b);
+		if (ia < m_GroupCount || ib < m_GroupCount)
+			return ia < m_GroupCount && ib < m_GroupCount ? (int)ia - (int)ib : ia < m_GroupCount ? -1 : 1;
+		return CompareText(m_Folders[ia], m_Folders[ib]);
+	}
 
 	auto& fa = m_Files[a];
 	auto& fb = m_Files[b];

@@ -859,6 +859,62 @@ index 2..3 100644
 	CHECK(o.find(L"## \\[PATCH 2/2\\] Second") != std::wstring::npos);
 	// no diffstat, no signature
 	CHECK(o.find(L"1 file changed") == std::wstring::npos && o.find(L"2.43.0") == std::wstring::npos);
+
+	// the commits, each file's, and their names for the tree ([PATCH n/m] taken off)
+	CHECK(result.Commits.size() == 2);
+	if (result.Commits.size() == 2 && result.Files.size() == 2) {
+		CHECK_STR(result.Commits[0], L"Fix the frobnicator when the input is empty");
+		CHECK(result.Files[0].Commit == 0 && result.Files[1].Commit == 1);
+		CHECK_STR(PatchReader::CommitLabel(result, 1), L"2/2 Second");
+		CHECK(PatchReader::CommitLabel(result, 2).empty() && PatchReader::CommitLabel(result, -1).empty());
+	}
+
+	// a cover letter (no files) isn't a commit: the others are numbered without it
+	std::wstring withCover = L"From 0 Mon Sep 17 00:00:00 2001\nFrom: J <j@x>\nSubject: [PATCH 0/2] The series\n\nWhat it's for.\n-- \n2.43.0\n\n";
+	withCover += mails;
+	CHECK(PatchReader::Parse(withCover, result, error) && result.Files.size() == 2);
+	CHECK(result.Commits.size() == 2 && result.Files[0].Commit == 0 && result.Files[1].Commit == 1);
+	if (result.Commits.size() == 2)
+		CHECK_STR(PatchReader::CommitLabel(result, 0), L"1/2 Fix the frobnicator when the input is empty");
+	// the cover letter is still in the overview
+	CHECK(result.Overview.find(L"The series") != std::wstring::npos);
+
+	// a plain diff: no commits
+	CHECK(PatchReader::Parse(L"--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n", result, error) && result.Commits.empty() && result.Files[0].Commit == -1);
+}
+
+TEST(PatchSource_Groups) {
+	WCHAR temp[MAX_PATH];
+	::GetTempPathW(MAX_PATH, temp);
+	auto path = std::wstring(temp) + std::format(L"CodeDiffTests-groups-{}.patch", ::GetCurrentProcessId());
+	auto mail = [](int n, PCSTR subject, PCSTR line) {
+		return std::format("From {0} Mon Sep 17 00:00:00 2001\nFrom: J <j@x>\nSubject: [PATCH {0}/2] {1}\n\n---\ndiff --git a/same.txt b/same.txt\n"
+			"--- a/same.txt\n+++ b/same.txt\n@@ -1 +1 @@\n-{2}\n+{2}{2}\n-- \n2.43.0\n\n", n, subject, line);
+		};
+	std::wstring error;
+	CHECK(TextDecoder::WriteFile(path.c_str(), mail(1, "First", "a") + mail(2, "Second", "b"), error));
+	auto source = std::make_shared<PatchFileSource>(path);
+	SourceListing listing;
+	std::atomic<int> progress;
+	CHECK(source->Enumerate(listing, progress, {}, error));
+	// the same file twice, each under its commit, each with its own part
+	CHECK(listing.Files.size() == 2);
+	if (listing.Files.size() == 2) {
+		CHECK_STR(listing.Files[0].Group, L"1/2 First");
+		CHECK_STR(listing.Files[1].Group, L"2/2 Second");
+		std::wstring first, second;
+		CHECK(source->LoadPatch(listing.Files[0], first, error) && first.find(L"+aa\n") != std::wstring::npos);
+		CHECK(source->LoadPatch(listing.Files[1], second, error) && second.find(L"+bb\n") != std::wstring::npos);
+		// swapped: still grouped
+		auto swapped = source->Swapped();
+		SourceListing turned;
+		CHECK(swapped->Enumerate(turned, progress, {}, error) && turned.Files.size() == 2 && turned.Files[1].Group == L"2/2 Second");
+	}
+	// one commit: no groups
+	CHECK(TextDecoder::WriteFile(path.c_str(), mail(1, "Only", "a"), error));
+	listing = {};
+	CHECK(source->Enumerate(listing, progress, {}, error) && listing.Files.size() == 1 && listing.Files[0].Group.empty());
+	::DeleteFileW(path.c_str());
 }
 
 TEST(PatchReader_Reverse) {

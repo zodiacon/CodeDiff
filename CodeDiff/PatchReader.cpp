@@ -313,7 +313,18 @@ namespace {
 
 	// the text outside the files: git format-patch's mails (headers, message; the diffstat after "---" and the
 	// signature after "-- " left out), anything else as a code block
-	void AddOutside(Lines const& lines, size_t first, size_t last, std::wstring& overview) {
+	// "[PATCH 2/3] Fix it" (or [PATCH v2 2/3], [RFC PATCH]...): "Fix it"
+	std::wstring PlainSubject(std::wstring subject) {
+		if (subject.starts_with(L'[')) {
+			if (auto end = subject.find(L']'); end != std::wstring::npos) {
+				subject.erase(0, end + 1);
+				subject.erase(0, subject.find_first_not_of(L' '));
+			}
+		}
+		return subject.empty() ? L"(no subject)" : subject;
+	}
+
+	void AddOutside(Lines const& lines, size_t first, size_t last, std::wstring& overview, std::vector<std::wstring>& commits) {
 		std::vector<std::wstring_view> loose;
 		auto flushLoose = [&] {
 			while (!loose.empty() && loose.back().empty())
@@ -379,6 +390,7 @@ namespace {
 			while (b < body.size() && body[b].empty())
 				b++;
 			overview += L"## " + EscapeMarkdown(subject.empty() ? L"(no subject)" : subject) + L"\n\n";
+			commits.push_back(PlainSubject(subject));
 			if (!from.empty())
 				overview += L"**From:** " + EscapeMarkdown(from) + (date.empty() ? L"\n\n" : L"  \n");
 			if (!date.empty())
@@ -401,13 +413,14 @@ bool PatchReader::Parse(std::wstring_view text, Result& result, std::wstring& er
 			i++;
 			continue;
 		}
-		AddOutside(lines, outside, i, result.Overview);
+		AddOutside(lines, outside, i, result.Overview, result.Commits);
 		File file;
+		file.Commit = (int)result.Commits.size() - 1;
 		i = ParseFile(lines, i, kind, file);
 		result.Files.push_back(std::move(file));
 		outside = i;
 	}
-	AddOutside(lines, outside, lines.size(), result.Overview);
+	AddOutside(lines, outside, lines.size(), result.Overview, result.Commits);
 	while (result.Overview.ends_with(L"\n\n"))
 		result.Overview.pop_back();
 	if (result.Files.empty()) {
@@ -415,10 +428,29 @@ bool PatchReader::Parse(std::wstring_view text, Result& result, std::wstring& er
 		result.Overview.clear();
 		return false;
 	}
+	// the commits with files (a cover letter has none), numbered again
+	std::vector<int> renumber(result.Commits.size(), -1);
+	std::vector<std::wstring> commits;
+	for (auto& file : result.Files) {
+		if (file.Commit < 0)
+			continue;
+		if (renumber[file.Commit] < 0) {
+			renumber[file.Commit] = (int)commits.size();
+			commits.push_back(result.Commits[file.Commit]);
+		}
+		file.Commit = renumber[file.Commit];
+	}
+	result.Commits = std::move(commits);
 	// no files' text alone (a patch with only a comment before the files): an overview isn't worth it
 	if (result.Overview.find(L"## ") == std::wstring::npos)
 		result.Overview.clear();
 	return true;
+}
+
+std::wstring PatchReader::CommitLabel(Result const& result, int commit) {
+	if (commit < 0 || commit >= (int)result.Commits.size())
+		return {};
+	return std::format(L"{}/{} {}", commit + 1, result.Commits.size(), result.Commits[commit]);
 }
 
 std::wstring PatchReader::Reverse(std::wstring_view text) {
