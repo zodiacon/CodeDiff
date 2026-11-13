@@ -88,6 +88,7 @@
     <ClCompile Include="..\CodeDiff\LocalSources.cpp" />
     <ClCompile Include="..\CodeDiff\Patch.cpp" />
     <ClCompile Include="..\CodeDiff\ProcessRunner.cpp" />
+    <ClCompile Include="..\CodeDiff\Recent.cpp" />
     <ClCompile Include="..\CodeDiff\SyntaxHighlighter.cpp" />
     <ClCompile Include="..\CodeDiff\TextDecoder.cpp" />
     <ClCompile Include="..\CodeDiff\TokenStore.cpp" />

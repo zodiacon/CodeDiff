@@ -1633,6 +1633,7 @@ void CCompareView::ApplySettings() {
 	m_Diff.SetContextLines(settings.ContextLines());
 	m_Diff.ShowLineNumbers(settings.LineNumbers());
 	m_Diff.SetTabSize(settings.TabSize());
+	UpdateDiffFont();
 	// the options change the counts
 	UpdateFileStats();
 	// highlighting turned on or off: for the texts shown (from the diff, which has them)
@@ -1649,6 +1650,40 @@ void CCompareView::ApplySettings() {
 	// rebuilt only when the files shown change (it forgets what was collapsed)
 	if (settings.ShowIdentical() != m_ShowIdentical && !m_Scanning)
 		BuildTree();
+}
+
+void CCompareView::UpdateDiffFont() {
+	if (!m_Diff)
+		return;
+	auto& settings = AppSettings::Get();
+	auto dpi = DpiHelper::GetDpi(m_hWnd);
+	auto name = settings.FontName();
+	auto size = std::clamp(settings.FontSize(), 6, 72);
+	auto key = std::format(L"{}|{}|{}|{}|{}", name, size, settings.FontWeight(), settings.FontItalic(), dpi);
+	if (key == m_DiffFontKey)
+		return;
+	LOGFONTW lf{};
+	lf.lfHeight = -::MulDiv(size, dpi, 72);
+	lf.lfWeight = std::clamp(settings.FontWeight(), 100, 900);
+	lf.lfItalic = settings.FontItalic();
+	lf.lfCharSet = DEFAULT_CHARSET;
+	lf.lfPitchAndFamily = FIXED_PITCH | FF_MODERN;
+	wcsncpy_s(lf.lfFaceName, name.empty() ? L"Consolas" : name.c_str(), _TRUNCATE);
+	CFont font;
+	if (!font.CreateFontIndirect(&lf))
+		return;
+	m_DiffFontKey = key;
+	// the diff uses it from now on: the old one can go after
+	m_Diff.SetFont(font, TRUE);
+	if (!m_DiffFont.IsNull())
+		m_DiffFont.DeleteObject();
+	m_DiffFont.Attach(font.Detach());
+}
+
+LRESULT CCompareView::OnDpiChanged(UINT, WPARAM, LPARAM, BOOL& bHandled) {
+	UpdateDiffFont();
+	bHandled = FALSE;
+	return 0;
 }
 
 std::wstring CCompareView::GetTitle() const {

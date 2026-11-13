@@ -66,6 +66,17 @@ std::wstring GitHubTarget::ToString() const {
 	return repo;
 }
 
+std::wstring GitHubTarget::ToUrl() const {
+	auto root = std::format(L"https://{}/{}", Host, GetRepo());
+	switch (Kind) {
+		case GitHubKind::PullRequest: return std::format(L"{}/pull/{}", root, Number);
+		case GitHubKind::Commit: return std::format(L"{}/commit/{}", root, Strings::UrlEncode(Sha, "/"));
+		case GitHubKind::Compare:
+			return std::format(L"{}/compare/{}{}{}", root, Strings::UrlEncode(Base, "/"), ThreeDot ? L"..." : L"..", Strings::UrlEncode(Head, "/"));
+	}
+	return root;
+}
+
 std::optional<GitHubTarget> GitHubUrl::Parse(std::wstring_view input) {
 	auto text = Trim(input);
 	if (text.empty())

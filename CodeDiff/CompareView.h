@@ -95,6 +95,7 @@ public:
 		MESSAGE_HANDLER(WM_PATCHDONE, OnPatchDone)
 		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
 		MESSAGE_HANDLER(WM_CONTEXTMENU, OnContextMenu)
+		MESSAGE_HANDLER(WM_DPICHANGED_AFTERPARENT, OnDpiChanged)
 		COMMAND_HANDLER(CFilePane::IdFilter, EN_CHANGE, OnFilterChange)
 		NOTIFY_CODE_HANDLER(DFVN_CONTEXTMENU, OnDiffContextMenu)
 		NOTIFY_CODE_HANDLER(DFVN_DIFFDONE, OnDiffDone)
@@ -179,6 +180,9 @@ private:
 	LRESULT OnLoadDone(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnThemeChanged(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnContextMenu(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnDpiChanged(UINT, WPARAM, LPARAM, BOOL&);
+	// the diff's font from the settings, at the view's DPI (made again only when either changed)
+	void UpdateDiffFont();
 	LRESULT OnFilterChange(WORD, WORD, HWND, BOOL&);
 	// a folder item's path (its parents' names and its own, with the source's separator)
 	std::wstring GetFolderPath(HTLITEM item) const;
@@ -251,6 +255,8 @@ private:
 
 	CCustomSplitterWindow m_Splitter;
 	CFilePane m_FilePane;				// the filter box over the tree
+	CFont m_DiffFont;					// the diff's (the settings' font), made for m_DiffFontKey
+	std::wstring m_DiffFontKey;			// the font's name, size, weight, italic and DPI
 	CTreeListViewCtrl m_Tree;
 	std::wstring m_FilterText;			// the tree shows the files whose paths have it
 	CDiffViewCtrl m_Diff;

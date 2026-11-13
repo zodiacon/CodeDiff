@@ -44,6 +44,10 @@ CodeDiff <file or folder>
 
 With `--git`, the base defaults to `HEAD` and leaving out the head compares against the working tree. Given a single file or folder, CodeDiff asks for the other one.
 
+**File → Recent Comparisons** reopens the last ten comparisons of any kind. Files in the temp folder, such as git difftool's copies, aren't added.
+
+**Options → General…** sets the diff's font and tab size, and the folders and files that folder comparisons leave out (names separated by `;`, with `*` and `?` as wildcards).
+
 ### GitHub links
 
 GitHub links can take any of these forms:

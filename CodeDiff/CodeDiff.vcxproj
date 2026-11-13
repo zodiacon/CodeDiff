@@ -125,6 +125,8 @@
     <ClCompile Include="ProcessRunner.cpp" />
     <ClCompile Include="LocalSources.cpp" />
     <ClCompile Include="Patch.cpp" />
+    <ClCompile Include="OptionsDlg.cpp" />
+    <ClCompile Include="Recent.cpp" />
     <ClCompile Include="MainFrm.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
@@ -143,6 +145,8 @@
     <ClInclude Include="CompareView.h" />
     <ClInclude Include="DiffSource.h" />
     <ClInclude Include="FilePane.h" />
+    <ClInclude Include="OptionsDlg.h" />
+    <ClInclude Include="Recent.h" />
     <ClInclude Include="GitCompareDlg.h" />
     <ClInclude Include="GitHubClient.h" />
     <ClInclude Include="GitHubDlgs.h" />

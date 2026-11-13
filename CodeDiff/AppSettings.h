@@ -15,6 +15,11 @@ struct AppSettings : Settings {
 		SETTING(ContextLines, 3, SettingType::Int32);		// DFV_ALLCONTEXT (-1): every unchanged line
 		SETTING(LineNumbers, 1, SettingType::Bool);
 		SETTING(TabSize, 4, SettingType::Int32);
+		// the diff's font (Options > General): points, and LOGFONT's weight
+		SETTING_STRING(FontName, L"Consolas");
+		SETTING(FontSize, 10, SettingType::Int32);
+		SETTING(FontWeight, FW_NORMAL, SettingType::Int32);
+		SETTING(FontItalic, 0, SettingType::Bool);
 		SETTING(SyntaxHighlighting, 1, SettingType::Bool);
 		// the file list (comparing folders, and later pull requests)
 		SETTING(ShowIdentical, 0, SettingType::Bool);
@@ -25,6 +30,8 @@ struct AppSettings : Settings {
 		SETTING_STRING(GitHubApiUrl, L"https://api.github.com");
 		SETTING_STRING(LastGitHubUrl, L"");	// Open from GitHub starts with it
 		SETTING_STRING(LastGitRepo, L"");	// Compare Git Changes starts with it
+		// File > Recent Comparisons: RecentItem::Serialize's, the latest first
+		m_settings.insert({ L"Recent", Setting(L"Recent", std::vector<std::wstring>{}) });
 	END_SETTINGS
 
 	DEF_SETTING(DarkMode, bool)
@@ -36,6 +43,10 @@ struct AppSettings : Settings {
 	DEF_SETTING(ContextLines, int)
 	DEF_SETTING(LineNumbers, bool)
 	DEF_SETTING(TabSize, int)
+	DEF_SETTING_STRING(FontName)
+	DEF_SETTING(FontSize, int)
+	DEF_SETTING(FontWeight, int)
+	DEF_SETTING(FontItalic, bool)
 	DEF_SETTING(SyntaxHighlighting, bool)
 	DEF_SETTING(ShowIdentical, bool)
 	DEF_SETTING(FileListWidth, int)
@@ -43,6 +54,7 @@ struct AppSettings : Settings {
 	DEF_SETTING_STRING(GitHubApiUrl)
 	DEF_SETTING_STRING(LastGitHubUrl)
 	DEF_SETTING_STRING(LastGitRepo)
+	DEF_SETTING_MULTI(Recent)
 
 	static constexpr PCWSTR RegistryPath = L"Software\\ScorpioSoftware\\CodeDiff";
 	static constexpr PCWSTR MainWindowPlacement = L"MainWindowPlacement";

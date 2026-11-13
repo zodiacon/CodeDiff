@@ -11,6 +11,7 @@
 #define IDD_GITHUBSETTINGS              133
 #define IDD_GITCOMPARE                  134
 #define IDD_SUBMITREVIEW                135
+#define IDD_OPTIONS                     136
 #define IDI_OPEN                        201
 #define IDI_SAVE                        202
 #define IDI_COPY                        203
@@ -44,6 +45,13 @@
 #define IDC_REVIEW_COMMENT              1020
 #define IDC_REVIEW_APPROVE              1021
 #define IDC_REVIEW_CHANGES              1022
+#define IDC_FONTNAME                    1023
+#define IDC_CHOOSEFONT                  1024
+#define IDC_DEFAULTFONT                 1025
+#define IDC_FONTSAMPLE                  1026
+#define IDC_TABSIZE                     1027
+#define IDC_TABSPIN                     1028
+#define IDC_IGNORE                      1029
 #define ID_WINDOW_CLOSE                 32772
 #define ID_WINDOW_CLOSE_ALL             32773
 #define ID_FILE_COMPARE                 32800
@@ -83,6 +91,11 @@
 #define ID_EDIT_FINDNEXT                32834
 #define ID_EDIT_FINDPREV                32835
 #define ID_VIEW_FILTERFILES             32836
+#define ID_OPTIONS_GENERAL              32837
+#define ID_FILE_RECENT_CLEAR            32838
+#define ID_FILE_RECENT_NONE             32839
+#define ID_FILE_RECENT_FIRST            32840
+#define ID_FILE_RECENT_LAST             32849
 #define ID_PANE_CHANGE                  32900
 #define ID_PANE_LINES                   32901
 #define ID_PANE_ENCODING                32902
@@ -94,8 +107,8 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        212
-#define _APS_NEXT_COMMAND_VALUE         32837
-#define _APS_NEXT_CONTROL_VALUE         1023
+#define _APS_NEXT_COMMAND_VALUE         32850
+#define _APS_NEXT_CONTROL_VALUE         1030
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

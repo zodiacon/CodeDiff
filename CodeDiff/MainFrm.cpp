@@ -15,6 +15,7 @@
 #include "GitSource.h"
 #include "GitCompareDlg.h"
 #include "Patch.h"
+#include "OptionsDlg.h"
 #include <ClipboardHelper.h>
 
 namespace {
@@ -106,6 +107,7 @@ LRESULT CMainFrame::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 
 	m_hWndClient = m_Tabs.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, WS_EX_CLIENTEDGE);
 
+	m_Recent = Recent::Load(AppSettings::Get().Recent());
 	UIAddMenu(GetMenu());
 	InitMenu(GetMenu());
 
@@ -289,11 +291,17 @@ bool CMainFrame::CompareFiles(std::wstring const& left, std::wstring const& righ
 			return false;
 		}
 	}
-	return Compare(std::make_shared<LocalFilePairSource>(left, right));
+	if (!Compare(std::make_shared<LocalFilePairSource>(left, right)))
+		return false;
+	AddRecent({ RecentKind::Files, left, right });
+	return true;
 }
 
 bool CMainFrame::OpenGitHub(GitHubTarget const& target) {
-	return Compare(std::make_shared<GitHubSource>(target, AppSettings::Get().GitHubApiUrl()));
+	if (!Compare(std::make_shared<GitHubSource>(target, AppSettings::Get().GitHubApiUrl())))
+		return false;
+	AddRecent({ RecentKind::GitHub, target.ToUrl() });
+	return true;
 }
 
 bool CMainFrame::CompareGit(std::wstring const& folder, std::wstring const& base, std::wstring const& head) {
@@ -301,7 +309,10 @@ bool CMainFrame::CompareGit(std::wstring const& folder, std::wstring const& base
 		ShowError(m_hWnd, std::format(L"Folder not found:\n{}", folder));
 		return false;
 	}
-	return Compare(std::make_shared<GitSource>(folder, base, head));
+	if (!Compare(std::make_shared<GitSource>(folder, base, head)))
+		return false;
+	AddRecent({ RecentKind::Git, folder, base.empty() ? L"HEAD" : base, head });
+	return true;
 }
 
 bool CMainFrame::CompareFolders(std::wstring const& left, std::wstring const& right) {
@@ -313,7 +324,123 @@ bool CMainFrame::CompareFolders(std::wstring const& left, std::wstring const& ri
 	}
 	m_LastFolders[0] = left;
 	m_LastFolders[1] = right;
-	return Compare(std::make_shared<LocalFolderSource>(left, right, AppSettings::Get().FolderIgnore()));
+	if (!Compare(std::make_shared<LocalFolderSource>(left, right, AppSettings::Get().FolderIgnore())))
+		return false;
+	AddRecent({ RecentKind::Folders, left, right });
+	return true;
+}
+
+//
+// Recent comparisons
+//
+
+void CMainFrame::AddRecent(RecentItem item) {
+	auto full = [](std::wstring& path) {
+		if (path.empty())
+			return;
+		WCHAR buffer[MAX_PATH * 4];
+		if (auto len = ::GetFullPathNameW(path.c_str(), _countof(buffer), buffer, nullptr); len > 0 && len < _countof(buffer))
+			path = buffer;
+		};
+	if (item.Kind != RecentKind::GitHub) {
+		full(item.First);
+		if (item.Kind != RecentKind::Git)
+			full(item.Second);
+		WCHAR temp[MAX_PATH + 1];
+		auto len = ::GetTempPathW(_countof(temp), temp);
+		std::wstring tempFolder(temp, len);
+		WCHAR longTemp[MAX_PATH * 4];
+		if (auto n = ::GetLongPathNameW(tempFolder.c_str(), longTemp, _countof(longTemp)); n > 0 && n < _countof(longTemp))
+			tempFolder = longTemp;
+		if (Recent::IsTemporary(item.First, tempFolder) || (item.Kind != RecentKind::Git && Recent::IsTemporary(item.Second, tempFolder)))
+			return;
+	}
+	Recent::Add(m_Recent, std::move(item));
+	SaveRecent();
+}
+
+void CMainFrame::SaveRecent() {
+	auto& settings = AppSettings::Get();
+	settings.Recent(Recent::Save(m_Recent));
+	settings.Save();
+}
+
+LRESULT CMainFrame::OnInitMenuPopup(UINT, WPARAM wParam, LPARAM, BOOL& bHandled) {
+	// the update UI goes on with the menu
+	bHandled = FALSE;
+	CMenuHandle menu((HMENU)wParam);
+	int count = menu.GetMenuItemCount();
+	if (count < 1 || menu.GetMenuItemID(count - 1) != ID_FILE_RECENT_CLEAR)
+		return 0;
+	while (menu.GetMenuItemCount() > 0)
+		menu.DeleteMenu(0, MF_BYPOSITION);
+	if (m_Recent.empty())
+		menu.AppendMenu(MF_STRING | MF_GRAYED, ID_FILE_RECENT_NONE, L"(None)");
+	for (size_t i = 0; i < m_Recent.size() && i < Recent::MaxItems; i++) {
+		// '&' in a path is shown, not a mnemonic
+		auto label = m_Recent[i].Label();
+		std::wstring escaped;
+		for (auto ch : label) {
+			if (ch == L'&')
+				escaped += L'&';
+			escaped += ch;
+		}
+		menu.AppendMenu(MF_STRING, ID_FILE_RECENT_FIRST + (UINT)i, std::format(L"&{} {}", (i + 1) % 10, escaped).c_str());
+	}
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(MF_STRING | (m_Recent.empty() ? MF_GRAYED : 0), ID_FILE_RECENT_CLEAR, L"&Clear List");
+	return 0;
+}
+
+LRESULT CMainFrame::OnFileRecent(WORD, WORD id, HWND, BOOL&) {
+	size_t index = id - ID_FILE_RECENT_FIRST;
+	if (index >= m_Recent.size())
+		return 0;
+	auto item = m_Recent[index];
+	// a local one that isn't there any more: forget it?
+	std::wstring missing;
+	switch (item.Kind) {
+		case RecentKind::Files:
+			for (auto& path : { item.First, item.Second })
+				if (missing.empty() && (!::PathFileExistsW(path.c_str()) || ::PathIsDirectoryW(path.c_str())))
+					missing = path;
+			break;
+		case RecentKind::Folders:
+			for (auto& path : { item.First, item.Second })
+				if (missing.empty() && !::PathIsDirectoryW(path.c_str()))
+					missing = path;
+			break;
+		case RecentKind::Git:
+			if (!::PathIsDirectoryW(item.First.c_str()))
+				missing = item.First;
+			break;
+		case RecentKind::GitHub:
+			break;
+	}
+	if (!missing.empty()) {
+		if (AtlMessageBox(m_hWnd, std::format(L"{}\n\nisn't there any more. Remove the comparison from the recent list?", missing).c_str(),
+			IDS_TITLE, MB_ICONWARNING | MB_YESNO) == IDYES) {
+			m_Recent.erase(m_Recent.begin() + index);
+			SaveRecent();
+		}
+		return 0;
+	}
+	switch (item.Kind) {
+		case RecentKind::Files: CompareFiles(item.First, item.Second); break;
+		case RecentKind::Folders: CompareFolders(item.First, item.Second); break;
+		case RecentKind::Git: CompareGit(item.First, item.Second, item.Third); break;
+		case RecentKind::GitHub:
+			if (auto target = GitHubUrl::Parse(item.First))
+				OpenGitHub(*target);
+			break;
+	}
+	return 0;
+}
+
+LRESULT CMainFrame::OnFileRecentClear(WORD, WORD, HWND, BOOL&) {
+	m_Recent.clear();
+	SaveRecent();
+	return 0;
 }
 
 void CMainFrame::ShowCompareDialog(bool folders, std::wstring const& left, std::wstring const& right) {
@@ -433,6 +560,15 @@ LRESULT CMainFrame::OnFileGitCompare(WORD, WORD, HWND, BOOL&) {
 	settings.LastGitRepo(dlg.Folder);
 	settings.Save();
 	CompareGit(dlg.Folder, dlg.Base, dlg.Head);
+	return 0;
+}
+
+LRESULT CMainFrame::OnOptionsGeneral(WORD, WORD, HWND, BOOL&) {
+	COptionsDlg dlg;
+	if (dlg.DoModal(m_hWnd) == IDOK) {
+		AppSettings::Get().Save();
+		ApplySettingsToViews();
+	}
 	return 0;
 }
 

@@ -29,6 +29,7 @@ struct GitHubTarget {
 		return Owner + L"/" + Repo;
 	}
 	std::wstring ToString() const;	// the short form: owner/repo#123, owner/repo@sha, owner/repo base...head
+	std::wstring ToUrl() const;		// the page's link (Parse gives this target back)
 };
 
 namespace GitHubUrl {

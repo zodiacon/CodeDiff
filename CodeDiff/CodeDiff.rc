@@ -60,6 +60,12 @@ BEGIN
         MENUITEM "Open from &GitHub...\tCtrl+G", ID_FILE_OPENGITHUB
         MENUITEM "Compare Git C&hanges...\tCtrl+Shift+G", ID_FILE_GITCOMPARE
         MENUITEM "&Reload\tF5",                 ID_FILE_RELOAD
+        POPUP "Recent Co&mparisons"
+        BEGIN
+            MENUITEM "(None)",                      ID_FILE_RECENT_NONE, GRAYED
+            MENUITEM SEPARATOR
+            MENUITEM "&Clear List",                 ID_FILE_RECENT_CLEAR
+        END
         MENUITEM SEPARATOR
         MENUITEM "&Save\tCtrl+S",               ID_FILE_SAVE
         MENUITEM "Save &Patch As...\tCtrl+Shift+S", ID_FILE_SAVEPATCH
@@ -119,6 +125,7 @@ BEGIN
     BEGIN
         MENUITEM "&Dark Mode",                  ID_OPTIONS_DARKMODE
         MENUITEM SEPARATOR
+        MENUITEM "&General...",                 ID_OPTIONS_GENERAL
         MENUITEM "&GitHub...",                  ID_OPTIONS_GITHUB
     END
     POPUP "&Window"
@@ -209,6 +216,28 @@ BEGIN
     LTEXT           "Short forms too: owner/repo#123 (a pull request), owner/repo@sha (a commit).",IDC_STATIC,7,50,346,8
     DEFPUSHBUTTON   "Open",IDOK,249,71,50,14
     PUSHBUTTON      "Cancel",IDCANCEL,303,71,50,14
+END
+
+IDD_OPTIONS DIALOGEX 0, 0, 300, 176
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Options"
+FONT 9, "Segoe UI", 400, 0, 0x0
+BEGIN
+    GROUPBOX        "Diff",IDC_STATIC,7,7,286,82
+    LTEXT           "Font:",IDC_STATIC,15,22,40,8
+    LTEXT           "",IDC_FONTNAME,60,22,110,8,SS_ENDELLIPSIS
+    PUSHBUTTON      "&Font...",IDC_CHOOSEFONT,174,19,52,14
+    PUSHBUTTON      "&Default",IDC_DEFAULTFONT,231,19,54,14
+    LTEXT           "",IDC_FONTSAMPLE,60,38,225,22,SS_LEFTNOWORDWRAP | SS_SUNKEN
+    LTEXT           "&Tab size:",IDC_STATIC,15,70,40,8
+    EDITTEXT        IDC_TABSIZE,60,68,30,14,ES_NUMBER
+    CONTROL         "",IDC_TABSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,90,68,10,14
+    GROUPBOX        "Comparing folders",IDC_STATIC,7,94,286,56
+    LTEXT           "&Leave out these folders and files (names separated by ;  * and ? are wildcards):",IDC_STATIC,15,107,270,8
+    EDITTEXT        IDC_IGNORE,15,119,270,14,ES_AUTOHSCROLL
+    LTEXT           "For folder comparisons opened from now on.",IDC_STATIC,15,136,270,8
+    DEFPUSHBUTTON   "OK",IDOK,189,156,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,243,156,50,14
 END
 
 IDD_SUBMITREVIEW DIALOGEX 0, 0, 320, 170
@@ -431,6 +460,8 @@ BEGIN
     ID_VIEW_SHOWIDENTICAL   "List the files that are the same on both sides too\nShow Identical Files"
     ID_FILE_OPENGITHUB      "Open a GitHub pull request, commit or comparison\nOpen from GitHub (Ctrl+G)"
     ID_OPTIONS_GITHUB       "The GitHub API's URL and token\nGitHub Settings"
+    ID_OPTIONS_GENERAL      "The diff's font and tab size, and what folder comparisons leave out\nOptions"
+    ID_FILE_RECENT_CLEAR    "Forget the recent comparisons\nClear Recent Comparisons"
     ID_FILE_GITCOMPARE      "Compare a git repository's working tree or commits\nCompare Git Changes (Ctrl+Shift+G)"
     ID_VIEW_SYNTAX          "Color keywords, strings and comments by the file's language\nSyntax Highlighting"
     ID_VIEW_NEXTCOMMENT     "Go to the next review comment of the file\nNext Comment (Ctrl+F7)"

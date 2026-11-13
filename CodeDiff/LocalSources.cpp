@@ -167,7 +167,7 @@ std::shared_ptr<IDiffSource> LocalFolderSource::Swapped() const {
 
 bool LocalFolderSource::IsIgnored(PCWSTR name) const {
 	for (auto& ignored : m_Ignore)
-		if (::_wcsicmp(name, ignored.c_str()) == 0)
+		if (ignored.find_first_of(L"*?") != std::wstring::npos ? ::PathMatchSpecW(name, ignored.c_str()) != FALSE : ::_wcsicmp(name, ignored.c_str()) == 0)
 			return true;
 	return false;
 }

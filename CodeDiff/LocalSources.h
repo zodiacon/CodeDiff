@@ -30,7 +30,7 @@ private:
 // are in the ignore list (.git, bin, obj...) are skipped, as are links to folders (junctions can loop).
 class LocalFolderSource : public IDiffSource {
 public:
-	// ignore: names separated by ';'
+	// ignore: names separated by ';', with * and ? as wildcards (*.user)
 	LocalFolderSource(std::wstring left, std::wstring right, std::wstring const& ignore);
 
 	std::wstring GetTitle() const override;

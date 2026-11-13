@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "Recent.h"
 #include "resource.h"
 #include <NativeCustomTabView.h>
 
@@ -41,6 +42,7 @@ public:
 		MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
 		MESSAGE_HANDLER(WM_DROPFILES, OnDropFiles)
 		MESSAGE_HANDLER(WM_DPICHANGED, OnDpiChanged)
+		MESSAGE_HANDLER(WM_INITMENUPOPUP, OnInitMenuPopup)
 		NOTIFY_CODE_HANDLER(TBVN_PAGEACTIVATED, OnPageActivated)
 		COMMAND_ID_HANDLER(ID_APP_EXIT, OnFileExit)
 		COMMAND_ID_HANDLER(ID_FILE_COMPARE, OnFileCompare)
@@ -48,6 +50,9 @@ public:
 		COMMAND_ID_HANDLER(ID_FILE_OPENGITHUB, OnFileOpenGitHub)
 		COMMAND_ID_HANDLER(ID_FILE_GITCOMPARE, OnFileGitCompare)
 		COMMAND_ID_HANDLER(ID_OPTIONS_GITHUB, OnOptionsGitHub)
+		COMMAND_ID_HANDLER(ID_OPTIONS_GENERAL, OnOptionsGeneral)
+		COMMAND_RANGE_HANDLER(ID_FILE_RECENT_FIRST, ID_FILE_RECENT_LAST, OnFileRecent)
+		COMMAND_ID_HANDLER(ID_FILE_RECENT_CLEAR, OnFileRecentClear)
 		COMMAND_ID_HANDLER(ID_FILE_RELOAD, OnFileReload)
 		COMMAND_ID_HANDLER(ID_FILE_SAVEPATCH, OnFileSavePatch)
 		COMMAND_ID_HANDLER(ID_FILE_SAVE, OnFileSave)
@@ -106,6 +111,10 @@ private:
 	LRESULT OnFileOpenGitHub(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileGitCompare(WORD, WORD, HWND, BOOL&);
 	LRESULT OnOptionsGitHub(WORD, WORD, HWND, BOOL&);
+	LRESULT OnOptionsGeneral(WORD, WORD, HWND, BOOL&);
+	LRESULT OnInitMenuPopup(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnFileRecent(WORD, WORD id, HWND, BOOL&);
+	LRESULT OnFileRecentClear(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileReload(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileSavePatch(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFileSave(WORD, WORD, HWND, BOOL&);
@@ -151,6 +160,9 @@ private:
 	void ShowCompareDialog(bool folders, std::wstring const& left = L"", std::wstring const& right = L"");
 	bool Compare(std::shared_ptr<IDiffSource> source);
 	CCompareView* GetActiveView() const;
+	// a comparison opened: first in File > Recent Comparisons (not git difftool's copies in the temp folder)
+	void AddRecent(RecentItem item);
+	void SaveRecent();
 
 	CMainTabView m_Tabs;
 	CToolBarCtrl m_ToolBar;
@@ -159,6 +171,7 @@ private:
 	std::wstring m_StatusTexts[6];
 	std::wstring m_Title;
 	std::wstring m_LastFolders[2];	// the dialog starts with them
+	std::vector<RecentItem> m_Recent;	// the latest first
 
 	// Edit > Find: the common Find dialog (modeless), what it looks for and how; every match is shaded while it's open
 	inline static const UINT s_FindMessage = ::RegisterWindowMessageW(FINDMSGSTRINGW);

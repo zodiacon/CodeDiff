@@ -15,6 +15,7 @@
 #include "StringHelpers.h"
 #include "LocalSources.h"
 #include "Patch.h"
+#include "Recent.h"
 #include <cstdio>
 
 CAppModule _Module;
@@ -634,6 +635,96 @@ TEST(FileEntry_Filter) {
 	FileEntry added;
 	added.NewPath = L"README.md";
 	CHECK(added.Matches(L"readme") && !added.Matches(L"src"));
+}
+
+TEST(Folders_IgnoreWildcards) {
+	WCHAR temp[MAX_PATH];
+	::GetTempPathW(MAX_PATH, temp);
+	auto root = std::wstring(temp) + std::format(L"CodeDiffTests-ignore-{}", ::GetCurrentProcessId());
+	std::wstring error;
+	for (auto side : { L"\\L", L"\\R" })
+		for (auto name : { L"\\a.cpp", L"\\app.vcxproj.user", L"\\bin\\out.txt", L"\\Binary.dat" })
+			CHECK(TextDecoder::WriteFile((root + side + name).c_str(), "x", error));
+	LocalFolderSource source(root + L"\\L", root + L"\\R", L"BIN; *.user");
+	SourceListing listing;
+	std::atomic<int> progress;
+	CHECK(source.Enumerate(listing, progress, {}, error));
+	std::vector<std::wstring> paths;
+	for (auto& file : listing.Files)
+		paths.push_back(file.GetPath());
+	std::ranges::sort(paths);
+	// "bin" by name ignoring case, "*.user" as a wildcard; "Binary.dat" isn't "bin"
+	CHECK(paths.size() == 2 && paths[0] == L"Binary.dat" && paths[1] == L"a.cpp");
+	for (auto side : { L"\\L", L"\\R" }) {
+		for (auto name : { L"\\a.cpp", L"\\app.vcxproj.user", L"\\bin\\out.txt", L"\\Binary.dat" })
+			::DeleteFileW((root + side + name).c_str());
+		::RemoveDirectoryW((root + side + L"\\bin").c_str());
+		::RemoveDirectoryW((root + side).c_str());
+	}
+	::RemoveDirectoryW(root.c_str());
+}
+
+TEST(Recent_List) {
+	RecentItem files{ RecentKind::Files, LR"(C:\a\x.cpp)", LR"(C:\b\x.cpp)" };
+	RecentItem git{ RecentKind::Git, LR"(C:\repo)", L"HEAD", L"" };
+	RecentItem github{ RecentKind::GitHub, L"https://github.com/o/r/pull/7" };
+	// round trips
+	for (auto& item : { files, git, github }) {
+		auto back = RecentItem::Parse(item.Serialize());
+		CHECK(back && back->Kind == item.Kind && back->First == item.First && back->Second == item.Second && back->Third == item.Third);
+	}
+	CHECK_STR(git.Serialize(), L"git\tC:\\repo\tHEAD\t");
+	CHECK(!RecentItem::Parse(L"") && !RecentItem::Parse(L"files\tC:\\a") && !RecentItem::Parse(L"what\ta\tb")
+		&& !RecentItem::Parse(L"github\t") && !RecentItem::Parse(L"files\t\tC:\\b"));
+	// labels
+	CHECK_STR(files.Label(), L"C:\\a\\x.cpp \u2194 C:\\b\\x.cpp");
+	CHECK_STR(git.Label(), L"Git: C:\\repo (HEAD \u2194 working tree)");
+	CHECK_STR(github.Label(), L"GitHub: o/r#7");
+	RecentItem longPath{ RecentKind::Folders, LR"(C:\a very long folder name\that goes on\and on and on\src)", L"D:\\x" };
+	auto label = longPath.Label(30);
+	CHECK(label.find(L"...") != std::wstring::npos && label.size() < 45);
+
+	// the latest first, no repeats (paths ignoring case), at most MaxItems
+	std::vector<RecentItem> list;
+	Recent::Add(list, files);
+	Recent::Add(list, git);
+	Recent::Add(list, { RecentKind::Files, LR"(c:\A\X.cpp)", LR"(C:\B\x.CPP)" });
+	CHECK(list.size() == 2 && list[0].Kind == RecentKind::Files && list[0].First == LR"(c:\A\X.cpp)");
+	// the other way around is another comparison; a git one with another head too
+	Recent::Add(list, { RecentKind::Files, files.Second, files.First });
+	Recent::Add(list, { RecentKind::Git, LR"(C:\repo)", L"HEAD", L"main" });
+	CHECK(list.size() == 4);
+	for (int i = 0; i < 20; i++)
+		Recent::Add(list, { RecentKind::GitHub, std::format(L"https://github.com/o/r/pull/{}", i) });
+	CHECK(list.size() == Recent::MaxItems && list[0].First == L"https://github.com/o/r/pull/19");
+	// saved and loaded; bad and repeated strings dropped
+	auto strings = Recent::Save(list);
+	strings.insert(strings.begin() + 1, L"junk");
+	strings.push_back(strings[0]);
+	auto loaded = Recent::Load(strings);
+	CHECK(loaded.size() == Recent::MaxItems && loaded[0].First == list[0].First && loaded[1].First == list[1].First);
+
+	// git difftool's copies
+	CHECK(Recent::IsTemporary(LR"(C:\Users\u\AppData\Local\Temp\x\a.cpp)", LR"(C:\Users\U\AppData\Local\Temp\)"));
+	CHECK(Recent::IsTemporary(LR"(C:\Temp\a.cpp)", LR"(C:\Temp)"));
+	CHECK(!Recent::IsTemporary(LR"(C:\Temporary\a.cpp)", LR"(C:\Temp)"));
+	CHECK(!Recent::IsTemporary(LR"(C:\a.cpp)", L""));
+}
+
+TEST(GitHub_TargetUrls) {
+	for (auto link : { L"https://github.com/o/r/pull/12", L"https://github.com/o/r/commit/0123456789abcdef0123456789abcdef01234567",
+		L"https://github.com/o/r/compare/main...feature/x", L"https://github.com/o/r/compare/v1..v2", L"https://ghe.example.com/o/r/pull/3" }) {
+		auto target = GitHubUrl::Parse(link);
+		CHECK(target.has_value());
+		if (!target)
+			continue;
+		CHECK_STR(target->ToUrl(), link);
+		auto again = GitHubUrl::Parse(target->ToUrl());
+		CHECK(again && again->ToString() == target->ToString());
+	}
+	// a short form gets the full link
+	if (auto target = GitHubUrl::Parse(L"o/r#5"))
+		CHECK_STR(target->ToUrl(), L"https://github.com/o/r/pull/5");
 }
 
 TEST(GitHub_WebUrls) {
