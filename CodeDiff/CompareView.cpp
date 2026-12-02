@@ -4,6 +4,7 @@
 #include "AppSettings.h"
 #include "SubmitReviewDlg.h"
 #include "Patch.h"
+#include "FileIcon.h"
 #include "GitHubClient.h"
 #include <ClipboardHelper.h>
 #include <map>
@@ -81,6 +82,7 @@ LRESULT CCompareView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 		m_Tree.SetColumnSortable(i, true);
 	}
 	UpdateTreeColors();
+	UpdateTreeImages();
 
 	// the right pane: the diff (or the overview) over Find in Files' results (shown once there's a search)
 	m_RightSplitter.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
@@ -895,6 +897,8 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	if (result->Texts[0].Binary || result->Texts[1].Binary) {
 		m_Error = L"Binary file";
 		file.Binary = true;
+		if (m_Items[m_Current])
+			m_Tree.SetItemImage(m_Items[m_Current], FileImage(file));
 		ClearDiff(L"(binary) " + titles[0], L"(binary) " + titles[1]);
 		m_Tree.Invalidate();
 		return 0;
@@ -1620,18 +1624,43 @@ void CCompareView::BuildTree() {
 			self(self, *folder, item);
 		}
 		for (auto index : node.Files)
-			m_Items[index] = m_Tree.InsertItem(parent, TLV_LAST, LPSTR_TEXTCALLBACK, -1, index);
+			m_Items[index] = m_Tree.InsertItem(parent, TLV_LAST, LPSTR_TEXTCALLBACK, FileImage(m_Files[index]), index);
 		};
 	for (size_t g = 0; g < groups.size(); g++) {
 		auto item = m_Tree.InsertItem(TLV_ROOT, TLV_LAST, LPSTR_TEXTCALLBACK, -1, FolderData(g));
 		emit(emit, *groups[g].second, item);
 	}
 	emit(emit, root, TLV_ROOT);
-	m_OverviewItem = m_OverviewText.empty() ? nullptr : m_Tree.InsertItem(TLV_ROOT, TLV_FIRST, LPSTR_TEXTCALLBACK, -1, OverviewData);
+	m_OverviewItem = m_OverviewText.empty() ? nullptr : m_Tree.InsertItem(TLV_ROOT, TLV_FIRST, LPSTR_TEXTCALLBACK, OverviewImage, OverviewData);
 	m_Tree.EndUpdate();
 
 	SortTree();
 	SelectFile(m_Current);
+}
+
+void CCompareView::UpdateTreeImages() {
+	// a FileIcon's image is its value, the overview's after them (OverviewImage)
+	static const UINT icons[] = { IDI_FILE_TEXT, IDI_FILE_BINARY, IDI_FILE_C, IDI_FILE_CPP, IDI_FILE_H, IDI_FILE_SCRIPT, IDI_FILE_XML, IDI_OVERVIEW };
+	static_assert(_countof(icons) == OverviewImage + 1);
+	int size = DpiHelper::SmallIconSize(m_hWnd);
+	CImageList images;
+	images.Create(size, size, ILC_COLOR32 | ILC_MASK, _countof(icons), 0);
+	for (auto id : icons) {
+		HICON icon = nullptr;
+		::LoadIconWithScaleDown(_Module.GetResourceInstance(), MAKEINTRESOURCE(id), size, size, &icon);
+		images.AddIcon(icon);
+		if (icon)
+			::DestroyIcon(icon);
+	}
+	// the tree's list owns its image list: the one it had goes
+	CImageList old = m_Tree.SetImageList(images.Detach());
+	if (old)
+		old.Destroy();
+	m_Tree.Invalidate();
+}
+
+int CCompareView::FileImage(FileEntry const& file) {
+	return (int)FileIcons::Of(file.GetPath(), file.Binary);
 }
 
 void CCompareView::SortTree() {
@@ -2024,6 +2053,7 @@ void CCompareView::UpdateDiffFont() {
 
 LRESULT CCompareView::OnDpiChanged(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 	UpdateDiffFont();
+	UpdateTreeImages();
 	bHandled = FALSE;
 	return 0;
 }

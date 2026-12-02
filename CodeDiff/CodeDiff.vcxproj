@@ -128,6 +128,7 @@
     <ClCompile Include="OptionsDlg.cpp" />
     <ClCompile Include="Recent.cpp" />
     <ClCompile Include="FindInFiles.cpp" />
+    <ClCompile Include="FileIcon.cpp" />
     <ClCompile Include="FindInFilesDlg.cpp" />
     <ClCompile Include="FindResultsPane.cpp" />
     <ClCompile Include="FileAssociation.cpp" />
@@ -154,6 +155,7 @@
     <ClInclude Include="OptionsDlg.h" />
     <ClInclude Include="Recent.h" />
     <ClInclude Include="FindInFiles.h" />
+    <ClInclude Include="FileIcon.h" />
     <ClInclude Include="FindInFilesDlg.h" />
     <ClInclude Include="FindResultsPane.h" />
     <ClInclude Include="FileAssociation.h" />
@@ -185,6 +187,14 @@
   <ItemGroup>
     <Image Include="res\CodeDiff.ico" />
     <Image Include="res\comment.ico" />
+    <Image Include="res\file_binary.ico" />
+    <Image Include="res\file_c.ico" />
+    <Image Include="res\file_cpp.ico" />
+    <Image Include="res\file_h.ico" />
+    <Image Include="res\file_script.ico" />
+    <Image Include="res\file_text.ico" />
+    <Image Include="res\file_xml.ico" />
+    <Image Include="res\overview.ico" />
     <Image Include="res\copy.ico" />
     <Image Include="res\github.ico" />
     <Image Include="res\next.ico" />

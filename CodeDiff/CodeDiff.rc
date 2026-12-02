@@ -192,6 +192,14 @@ IDI_WHITESPACE          ICON                    "res\\whitespace.ico"
 
 IDI_GITHUB              ICON                    "res\\github.ico"
 IDI_COMMENT             ICON                    "res\\comment.ico"
+IDI_FILE_TEXT           ICON                    "res\\file_text.ico"
+IDI_FILE_BINARY         ICON                    "res\\file_binary.ico"
+IDI_FILE_C              ICON                    "res\\file_c.ico"
+IDI_FILE_CPP            ICON                    "res\\file_cpp.ico"
+IDI_FILE_H              ICON                    "res\\file_h.ico"
+IDI_FILE_SCRIPT         ICON                    "res\\file_script.ico"
+IDI_FILE_XML            ICON                    "res\\file_xml.ico"
+IDI_OVERVIEW            ICON                    "res\\overview.ico"
 
 
 /////////////////////////////////////////////////////////////////////////////

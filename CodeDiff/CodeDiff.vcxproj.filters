@@ -96,6 +96,9 @@
     <ClCompile Include="FindInFiles.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="FileIcon.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="FindInFilesDlg.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -200,6 +203,9 @@
     <ClInclude Include="FindInFiles.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="FileIcon.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="FindInFilesDlg.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -226,6 +232,30 @@
       <Filter>Resource Files\Icons</Filter>
     </Image>
     <Image Include="res\comment.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\file_binary.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\file_c.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\file_cpp.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\file_h.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\file_script.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\file_text.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\file_xml.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\overview.ico">
       <Filter>Resource Files\Icons</Filter>
     </Image>
     <Image Include="res\copy.ico">

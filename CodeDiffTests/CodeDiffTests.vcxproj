@@ -90,6 +90,7 @@
     <ClCompile Include="..\CodeDiff\ProcessRunner.cpp" />
     <ClCompile Include="..\CodeDiff\Recent.cpp" />
     <ClCompile Include="..\CodeDiff\FindInFiles.cpp" />
+    <ClCompile Include="..\CodeDiff\FileIcon.cpp" />
     <ClCompile Include="..\CodeDiff\FileAssociation.cpp" />
     <ClCompile Include="..\CodeDiff\PatchReader.cpp" />
     <ClCompile Include="..\CodeDiff\PatchSource.cpp" />

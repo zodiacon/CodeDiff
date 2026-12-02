@@ -20,6 +20,7 @@
 #include "PatchSource.h"
 #include "FileAssociation.h"
 #include "FindInFiles.h"
+#include "FileIcon.h"
 #include <cstdio>
 
 CAppModule _Module;
@@ -699,6 +700,29 @@ TEST(FindInFiles_Summary) {
 	CHECK_STR(FindInFiles::Summary(0, 0), L"No matches");
 	CHECK_STR(FindInFiles::Summary(1, 1), L"1 match in 1 file");
 	CHECK_STR(FindInFiles::Summary(12, 3), L"12 matches in 3 files");
+}
+
+// ---- File icons ----------------------------------------------------------------------------------
+
+TEST(FileIcons_Kinds) {
+	CHECK(FileIcons::Of(L"src/main.c") == FileIcon::C);
+	CHECK(FileIcons::Of(L"src\\View.CPP") == FileIcon::Cpp);		// any case, either separator
+	CHECK(FileIcons::Of(L"a/b.cc") == FileIcon::Cpp);
+	CHECK(FileIcons::Of(L"inc/x.hpp") == FileIcon::Header);
+	CHECK(FileIcons::Of(L"x.h") == FileIcon::Header);
+	CHECK(FileIcons::Of(L"build.ps1") == FileIcon::Script);
+	CHECK(FileIcons::Of(L"tools/run.py") == FileIcon::Script);
+	CHECK(FileIcons::Of(L"App.vcxproj") == FileIcon::Xml);
+	CHECK(FileIcons::Of(L"x.vcxproj.filters") == FileIcon::Xml);	// the last extension
+	CHECK(FileIcons::Of(L"logo.png") == FileIcon::Binary);
+	// anything else, and names without an extension, are text
+	CHECK(FileIcons::Of(L"README.md") == FileIcon::Text);
+	CHECK(FileIcons::Of(L"Makefile") == FileIcon::Text);
+	CHECK(FileIcons::Of(L".gitignore") == FileIcon::Text);
+	CHECK(FileIcons::Of(L"dir.c/notes") == FileIcon::Text);		// a dot in a folder's name isn't the file's
+	// found to be binary: binary, whatever the name
+	CHECK(FileIcons::Of(L"data.txt", true) == FileIcon::Binary);
+	CHECK(FileIcons::Of(L"x.cpp", true) == FileIcon::Binary);
 }
 
 // ---- Patches ----------------------------------------------------------------------------------------
