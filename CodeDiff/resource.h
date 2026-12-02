@@ -12,6 +12,7 @@
 #define IDD_GITCOMPARE                  134
 #define IDD_SUBMITREVIEW                135
 #define IDD_OPTIONS                     136
+#define IDD_FINDINFILES                 137
 #define IDI_OPEN                        201
 #define IDI_SAVE                        202
 #define IDI_COPY                        203
@@ -53,6 +54,12 @@
 #define IDC_TABSPIN                     1028
 #define IDC_IGNORE                      1029
 #define IDC_ASSOCIATE                   1030
+#define IDC_FINDTEXT                    1031
+#define IDC_MATCHCASE                   1032
+#define IDC_WHOLEWORD                   1033
+#define IDC_SIDES_BOTH                  1034
+#define IDC_SIDES_NEW                   1035
+#define IDC_SIDES_OLD                   1036
 #define ID_WINDOW_CLOSE                 32772
 #define ID_WINDOW_CLOSE_ALL             32773
 #define ID_FILE_COMPARE                 32800
@@ -98,6 +105,9 @@
 #define ID_FILE_RECENT_FIRST            32840
 #define ID_FILE_RECENT_LAST             32849
 #define ID_FILE_OPENPATCH               32850
+#define ID_EDIT_FINDINFILES             32851
+#define ID_EDIT_NEXTRESULT              32852
+#define ID_EDIT_PREVRESULT              32853
 #define ID_PANE_CHANGE                  32900
 #define ID_PANE_LINES                   32901
 #define ID_PANE_ENCODING                32902
@@ -109,8 +119,8 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        212
-#define _APS_NEXT_COMMAND_VALUE         32851
-#define _APS_NEXT_CONTROL_VALUE         1031
+#define _APS_NEXT_COMMAND_VALUE         32854
+#define _APS_NEXT_CONTROL_VALUE         1037
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

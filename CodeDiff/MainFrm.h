@@ -5,6 +5,7 @@
 #pragma once
 
 #include "Recent.h"
+#include "FindInFiles.h"
 #include "resource.h"
 #include <NativeCustomTabView.h>
 
@@ -70,6 +71,9 @@ public:
 		COMMAND_ID_HANDLER(ID_VIEW_FILTERFILES, OnViewFilterFiles)
 		COMMAND_ID_HANDLER(ID_EDIT_FINDNEXT, OnEditFindNext)
 		COMMAND_ID_HANDLER(ID_EDIT_FINDPREV, OnEditFindNext)
+		COMMAND_ID_HANDLER(ID_EDIT_FINDINFILES, OnEditFindInFiles)
+		COMMAND_ID_HANDLER(ID_EDIT_NEXTRESULT, OnEditNextResult)
+		COMMAND_ID_HANDLER(ID_EDIT_PREVRESULT, OnEditNextResult)
 		MESSAGE_HANDLER(s_FindMessage, OnFindMessage)
 		COMMAND_ID_HANDLER(ID_EDIT_SUBMITREVIEW, OnEditSubmitReview)
 		MESSAGE_HANDLER(WM_CLOSE, OnClose)
@@ -133,6 +137,8 @@ private:
 	LRESULT OnEditFindNext(WORD, WORD, HWND, BOOL&);
 	LRESULT OnFindMessage(UINT, WPARAM, LPARAM, BOOL&);
 	void DoFind(bool up);
+	LRESULT OnEditFindInFiles(WORD, WORD, HWND, BOOL&);
+	LRESULT OnEditNextResult(WORD, WORD, HWND, BOOL&);
 	LRESULT OnEditSubmitReview(WORD, WORD, HWND, BOOL&);
 	LRESULT OnClose(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnTabCloseButton(int, LPNMHDR, BOOL&);
@@ -182,4 +188,6 @@ private:
 	WCHAR m_FindText[256]{};
 	DWORD m_FindFlags{ FR_DOWN };
 	HWND m_FindDialog{ nullptr };
+	// Edit > Find in Files: the last search's options (the dialog starts with them)
+	FindOptions m_FindInFiles;
 };

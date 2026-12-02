@@ -56,6 +56,7 @@ void CCompareView::OnFinalMessage(HWND) {
 LRESULT CCompareView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 	m_Worker = std::make_unique<BackgroundWorker>();
 	m_PostWorker = std::make_unique<BackgroundWorker>();
+	m_FindWorker = std::make_unique<BackgroundWorker>();
 
 	m_Splitter.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
 	m_FilePane.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
@@ -81,15 +82,22 @@ LRESULT CCompareView::OnCreate(UINT, WPARAM, LPARAM, BOOL&) {
 	}
 	UpdateTreeColors();
 
-	m_Diff.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPCHILDREN);
+	// the right pane: the diff (or the overview) over Find in Files' results (shown once there's a search)
+	m_RightSplitter.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
+	m_Diff.Create(m_RightSplitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPCHILDREN);
+	m_Results.Create(m_RightSplitter, rcDefault, nullptr, WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
 	// never shown: makes the whole patch's diffs, exact and on this thread whatever the size
 	m_PatchDiff.Create(m_hWnd, rcDefault, nullptr, WS_CHILD);
 	m_PatchDiff.SetBackgroundThreshold(SIZE_MAX);
 	// in the right pane in place of the diff, when the overview is selected
-	m_Overview.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_TABSTOP | WS_CLIPCHILDREN | MDVS_CENTERED);
+	m_Overview.Create(m_RightSplitter, rcDefault, nullptr, WS_CHILD | WS_TABSTOP | WS_CLIPCHILDREN | MDVS_CENTERED);
 	auto icon = DpiHelper::SmallIconSize(m_hWnd) * 2;	// the diff scales it to the row
 	m_CommentIcon = (HICON)::LoadImage(_Module.GetResourceInstance(), MAKEINTRESOURCE(IDI_COMMENT), IMAGE_ICON, icon, icon, LR_DEFAULTCOLOR);
-	m_Splitter.SetSplitterPanes(m_FilePane, m_Diff);
+	// resizing the window resizes the diff: the results keep their height
+	m_RightSplitter.SetSplitterExtendedStyle(m_RightSplitter.GetSplitterExtendedStyle() | SPLIT_BOTTOMALIGNED);
+	m_RightSplitter.SetSplitterPanes(m_Diff, m_Results);
+	m_RightSplitter.SetSinglePaneMode(SPLIT_PANE_TOP);
+	m_Splitter.SetSplitterPanes(m_FilePane, m_RightSplitter);
 	ApplySettings();
 	return 0;
 }
@@ -105,8 +113,9 @@ LRESULT CCompareView::OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 	// waits for a job still running; then no more results come, and those posted are dropped
 	m_Worker.reset();
 	m_PostWorker.reset();
+	m_FindWorker.reset();
 	MSG msg;
-	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_PATCHDONE, PM_REMOVE)) {
+	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_LASTRESULT, PM_REMOVE)) {
 		if (msg.message == WM_ENUMDONE)
 			delete reinterpret_cast<EnumResult*>(msg.lParam);
 		else if (msg.message == WM_LOADDONE)
@@ -117,6 +126,8 @@ LRESULT CCompareView::OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 			delete reinterpret_cast<ReviewResult*>(msg.lParam);
 		else if (msg.message == WM_PATCHDONE)
 			delete reinterpret_cast<PatchResult*>(msg.lParam);
+		else if (msg.message == WM_FINDFILE)
+			delete reinterpret_cast<FindFileResult*>(msg.lParam);
 	}
 	bHandled = FALSE;
 	return 0;
@@ -593,6 +604,7 @@ LRESULT CCompareView::OnDiffDone(int, LPNMHDR, BOOL&) {
 	if (m_ThreadsPending)
 		AddThreads();
 	UpdateFileStats();
+	ApplyGoTo();
 	return 0;
 }
 
@@ -782,7 +794,13 @@ LRESULT CCompareView::OnEnumDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	auto& listing = result->Listing;
 	m_Files = std::move(listing.Files);
 	m_Generation++;	// comments being posted are for the old ones
-	m_ThreadWindows.clear();
+	DestroyThreadWindows();
+	// Find in Files' results are of the old files, and so are the texts kept
+	StopFind();
+	m_GoTo.File = -1;
+	m_FindCache = std::make_shared<FindCache>();
+	m_Results.Clear(L"");
+	ShowFindResults(false);
 	m_Title = std::move(listing.Title);
 	m_Description = std::move(listing.Description);
 	m_OverviewText = std::move(listing.Overview);
@@ -871,6 +889,7 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	}
 	if (result->IsPatch) {
 		ShowPatch(*result, titles);
+		ApplyGoTo();
 		return 0;
 	}
 	if (result->Texts[0].Binary || result->Texts[1].Binary) {
@@ -917,6 +936,7 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		InstallHighlighter(std::move(highlighter), states);
 		AddThreads();
 		UpdateFileStats();
+		ApplyGoTo();
 	}
 	return 0;
 }
@@ -1059,7 +1079,7 @@ void CCompareView::ShowOverview() {
 	m_Loading = false;
 	m_Current = -1;
 	m_ShowingOverview = true;
-	m_Splitter.SetSplitterPane(SPLIT_PANE_RIGHT, m_Overview);
+	m_RightSplitter.SetSplitterPane(SPLIT_PANE_TOP, m_Overview);
 	m_Diff.ShowWindow(SW_HIDE);
 	m_Overview.ShowWindow(SW_SHOW);
 }
@@ -1068,7 +1088,7 @@ void CCompareView::ShowDiffPane() {
 	if (!m_ShowingOverview)
 		return;
 	m_ShowingOverview = false;
-	m_Splitter.SetSplitterPane(SPLIT_PANE_RIGHT, m_Diff);
+	m_RightSplitter.SetSplitterPane(SPLIT_PANE_TOP, m_Diff);
 	m_Overview.ShowWindow(SW_HIDE);
 	m_Diff.ShowWindow(SW_SHOW);
 }
@@ -1194,8 +1214,21 @@ LRESULT CCompareView::OnAnnotationShow(int, LPNMHDR hdr, BOOL&) {
 		window->FocusEditor();
 	}
 	nm->hwnd = window->m_hWnd;
-	m_ThreadWindows[nm->id] = std::move(window);
+	auto& slot = m_ThreadWindows[nm->id];
+	if (slot && slot->IsWindow())
+		slot->DestroyWindow();	// not left behind, where the control no longer moves it
+	slot = std::move(window);
 	return 0;
+}
+
+void CCompareView::DestroyThreadWindows() {
+	// the control says DFVN_ANNOTATIONHIDE for each window it has, which destroys it; then any it didn't have
+	m_Diff.ClearAnnotations();
+	m_Diff.ClearGutterIcons();
+	for (auto& [key, window] : m_ThreadWindows)
+		if (window->IsWindow())
+			window->DestroyWindow();
+	m_ThreadWindows.clear();
 }
 
 LRESULT CCompareView::OnAnnotationHide(int, LPNMHDR hdr, BOOL&) {
@@ -1694,6 +1727,235 @@ bool CCompareView::NextFile(bool forward) {
 	ShowFile(m_Order[row]);
 	SelectFile(m_Order[row]);
 	return true;
+}
+
+//
+// Find in Files
+//
+
+bool CCompareView::CanFindInFiles() const {
+	return m_Source && !m_Scanning && !m_Order.empty();
+}
+
+void CCompareView::FindInFiles(FindOptions const& options) {
+	if (!CanFindInFiles() || options.Text.empty())
+		return;
+	StopFind();
+	m_GoTo.File = -1;
+	int request = ++m_FindRequest;
+	m_Finding = true;
+	m_FindOptions = options;
+	m_FindTotal = 0;
+	m_FindDone = m_FindUnread = m_FindFiles = 0;
+	m_FindMatches = 0;
+
+	// the files the tree shows, in its order; a binary one has nothing to find
+	std::vector<std::pair<int, FileEntry>> files;
+	for (auto index : m_Order)
+		if (!m_Files[index].Binary)
+			files.emplace_back(index, m_Files[index]);
+	m_FindTotal = (int)files.size();
+	m_Results.Clear(L"");
+	UpdateFindStatus();
+	ShowFindResults(true);
+
+	auto source = m_Source;
+	auto cache = m_FindCache;
+	HWND hWnd = m_hWnd;
+	m_FindWorker->Post([=](std::stop_token stop) {
+		for (auto& [index, file] : files) {
+			auto result = std::make_unique<FindFileResult>();
+			result->Request = request;
+			result->File = index;
+			std::wstring error;
+			if (source->IsPatch()) {
+				std::wstring patch;
+				result->Ok = source->LoadPatch(file, patch, error);
+				if (result->Ok)
+					result->Matches = FindInFiles::FindInPatch(patch, options);
+			}
+			else {
+				// GitHub's and a commit's texts don't change: kept for the next search; files on disk are read again
+				bool keep = source->GetLocalPath(file, false).empty() && source->GetLocalPath(file, true).empty();
+				std::shared_ptr<std::array<DecodedText, 2> const> texts;
+				if (keep) {
+					std::lock_guard lock(cache->Lock);
+					if (auto it = cache->Texts.find(index); it != cache->Texts.end())
+						texts = it->second;
+				}
+				if (!texts) {
+					auto read = std::make_shared<std::array<DecodedText, 2>>();
+					result->Ok = source->LoadText(file, false, (*read)[0], stop, error)
+						&& source->LoadText(file, true, (*read)[1], stop, error);
+					if (result->Ok) {
+						texts = read;
+						if (keep) {
+							std::lock_guard lock(cache->Lock);
+							cache->Texts[index] = texts;
+						}
+					}
+				}
+				result->Ok = texts != nullptr;
+				if (texts && !(*texts)[0].Binary && !(*texts)[1].Binary)
+					result->Matches = FindInFiles::FindInFile((*texts)[0].Text, (*texts)[1].Text, file.HasSide(false), file.HasSide(true), options);
+			}
+			if (stop.stop_requested())
+				return;
+			PostResult(hWnd, WM_FINDFILE, std::move(result));
+		}
+		::PostMessage(hWnd, WM_FINDDONE, request, 0);
+		});
+}
+
+void CCompareView::StopFind() {
+	if (m_FindWorker)
+		m_FindWorker->Cancel();
+	++m_FindRequest;	// what's still queued is dropped
+	if (m_Finding) {
+		m_Finding = false;
+		UpdateFindStatus();
+	}
+}
+
+LRESULT CCompareView::OnFindFile(UINT, WPARAM, LPARAM lParam, BOOL&) {
+	std::unique_ptr<FindFileResult> result(reinterpret_cast<FindFileResult*>(lParam));
+	if (result->Request != m_FindRequest || result->File >= (int)m_Files.size())
+		return 0;
+	m_FindDone++;
+	m_FindUnread += result->Ok ? 0 : 1;
+	if (!result->Matches.empty()) {
+		m_FindFiles++;
+		auto& file = m_Files[result->File];
+		auto path = file.GetPath();
+		std::vector<CFindResultsPane::Result> rows;
+		rows.reserve(result->Matches.size());
+		for (auto& match : result->Matches) {
+			m_FindMatches += match.Count;
+			rows.push_back({ result->File, path, std::move(match) });
+		}
+		bool first = m_Results.GetCount() == 0;
+		m_Results.Add(std::move(rows));
+		if (first)
+			m_Results.Select(0);
+	}
+	UpdateFindStatus();
+	return 0;
+}
+
+LRESULT CCompareView::OnFindDone(UINT, WPARAM wParam, LPARAM, BOOL&) {
+	if ((int)wParam != m_FindRequest)
+		return 0;
+	m_Finding = false;
+	UpdateFindStatus();
+	return 0;
+}
+
+void CCompareView::UpdateFindStatus() {
+	auto what = std::format(L"\"{}\"{}{}", m_FindOptions.Text, m_FindOptions.MatchCase ? L", match case" : L"",
+		m_FindOptions.WholeWord ? L", whole word" : L"");
+	if (m_FindOptions.Sides != FindSides::Both)
+		what += m_FindOptions.Sides == FindSides::New ? L", new side" : L", old side";
+	auto summary = FindInFiles::Summary(m_FindMatches, m_FindFiles);
+	std::wstring status;
+	if (m_Finding)
+		status = std::format(L"Finding {} \x2014 {} of {} files \x2014 {}", what, m_FindDone, m_FindTotal, summary);
+	else if (m_FindDone < m_FindTotal)
+		status = std::format(L"{} for {} (stopped after {} of {} files)", summary, what, m_FindDone, m_FindTotal);
+	else
+		status = std::format(L"{} for {}", summary, what);
+	if (m_FindUnread)
+		status += std::format(L"; {} file{} couldn't be read", m_FindUnread, m_FindUnread == 1 ? L"" : L"s");
+	m_Results.SetStatus(status);
+}
+
+void CCompareView::ShowFindResults(bool show) {
+	if (show == m_ResultsShown)
+		return;
+	m_ResultsShown = show;
+	if (show) {
+		m_Results.ShowWindow(SW_SHOW);
+		m_RightSplitter.SetSinglePaneMode(SPLIT_PANE_NONE);
+		if (!m_ResultsSplitSet) {
+			// the first time: the diff keeps about two thirds (then the user's choice, while the tab is open)
+			m_ResultsSplitSet = true;
+			CRect rc;
+			m_RightSplitter.GetClientRect(&rc);
+			m_RightSplitter.SetSplitterPos(rc.Height() * 2 / 3);
+		}
+	}
+	else {
+		auto focus = ::GetFocus();
+		m_RightSplitter.SetSinglePaneMode(SPLIT_PANE_TOP);
+		m_Results.ShowWindow(SW_HIDE);
+		// the focus was in the pane: to what's above it
+		if (focus && m_Results.IsChild(focus))
+			::SetFocus(m_ShowingOverview ? m_Overview.m_hWnd : m_Diff.m_hWnd);
+	}
+}
+
+bool CCompareView::HasFindResults() const {
+	return m_ResultsShown && m_Results.GetCount() > 0;
+}
+
+bool CCompareView::NextFindResult(bool forward) {
+	if (!HasFindResults())
+		return false;
+	auto count = m_Results.GetCount();
+	int selected = m_Results.GetSelected();
+	size_t next = selected < 0 ? (forward ? 0 : count - 1) : (selected + (forward ? 1 : count - 1)) % count;
+	m_Results.Select(next);
+	GoToFindResult(next, false);
+	return true;
+}
+
+void CCompareView::OnFindResultActivate(size_t index, bool focusDiff) {
+	GoToFindResult(index, focusDiff);
+}
+
+void CCompareView::OnFindResultsClose() {
+	StopFind();
+	ShowFindResults(false);
+}
+
+void CCompareView::GoToFindResult(size_t index, bool focusDiff) {
+	auto result = m_Results.GetResult(index);
+	if (!result || result->File >= (int)m_Files.size())
+		return;
+	m_GoTo.File = result->File;
+	m_GoTo.Match = result->Match;
+	if (result->File != m_Current || m_ShowingOverview) {
+		ShowFile(result->File);
+		if (m_Current != result->File) {
+			// stayed (unsaved merges kept)
+			m_GoTo.File = -1;
+			return;
+		}
+		SelectFile(result->File);
+	}
+	ApplyGoTo();	// now, if the file is shown already; else once it is
+	if (focusDiff)
+		m_Diff.SetFocus();
+}
+
+void CCompareView::ApplyGoTo() {
+	if (m_GoTo.File < 0 || m_GoTo.File != m_Current || !HasFile() || m_Diff.IsComparing())
+		return;
+	auto& match = m_GoTo.Match;
+	m_GoTo.File = -1;
+	DFVPOS start{ match.Right, (size_t)match.Line - 1, (size_t)match.Column };
+	// unified, an unchanged line is the left side's: the right one's place there
+	if (m_Diff.GetLayout() == DFVL_UNIFIED && match.Right && m_Diff.GetChangeOfLine(true, start.line) < 0) {
+		size_t left = start.line;
+		DFVCHANGE change;
+		for (size_t i = 0; m_Diff.GetChange(i, &change) && change.rightLine + change.rightCount <= start.line; i++)
+			left = start.line - (change.rightLine + change.rightCount) + (change.leftLine + change.leftCount);
+		start.right = FALSE;
+		start.line = left;
+	}
+	auto end = start;
+	end.column += match.Length;
+	// the caret at the match's start: scrolled into view from there (not past a long line's end)
+	m_Diff.SetSelection(end, start);
 }
 
 //

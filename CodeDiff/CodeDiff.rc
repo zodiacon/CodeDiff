@@ -85,6 +85,9 @@ BEGIN
         MENUITEM "&Find...\tCtrl+F",            ID_EDIT_FIND
         MENUITEM "Find &Next\tF3",              ID_EDIT_FINDNEXT
         MENUITEM "Find Pre&vious\tShift+F3",    ID_EDIT_FINDPREV
+        MENUITEM "Find in F&iles...\tCtrl+Shift+F", ID_EDIT_FINDINFILES
+        MENUITEM "Next &Result\tF4",            ID_EDIT_NEXTRESULT
+        MENUITEM "Previous Resul&t\tShift+F4",  ID_EDIT_PREVRESULT
         MENUITEM SEPARATOR
         MENUITEM "Copy Change to &Right\tAlt+Right", ID_EDIT_MERGETORIGHT
         MENUITEM "Copy Change to &Left\tAlt+Left", ID_EDIT_MERGETOLEFT
@@ -219,6 +222,24 @@ BEGIN
     PUSHBUTTON      "Cancel",IDCANCEL,303,71,50,14
 END
 
+IDD_FINDINFILES DIALOGEX 0, 0, 280, 136
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find in Files"
+FONT 9, "Segoe UI", 400, 0, 0x0
+BEGIN
+    LTEXT           "Find &what:",IDC_STATIC,7,7,200,8
+    EDITTEXT        IDC_FINDTEXT,7,18,266,14,ES_AUTOHSCROLL
+    CONTROL         "Match &case",IDC_MATCHCASE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,38,100,10
+    CONTROL         "Match w&hole word",IDC_WHOLEWORD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,51,100,10
+    GROUPBOX        "Look in",IDC_STATIC,128,35,145,56
+    CONTROL         "&Both sides",IDC_SIDES_BOTH,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,136,47,130,10
+    CONTROL         "&New side",IDC_SIDES_NEW,"Button",BS_AUTORADIOBUTTON,136,60,130,10
+    CONTROL         "&Old side",IDC_SIDES_OLD,"Button",BS_AUTORADIOBUTTON,136,73,130,10
+    LTEXT           "Looks in the files the list shows (the filter narrows them). Both sides: an old line only where it changed.",IDC_STATIC,7,96,266,16
+    DEFPUSHBUTTON   "Find",IDOK,169,115,50,14,WS_GROUP
+    PUSHBUTTON      "Cancel",IDCANCEL,223,115,50,14
+END
+
 IDD_OPTIONS DIALOGEX 0, 0, 300, 210
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Options"
@@ -331,6 +352,9 @@ BEGIN
     VK_F3,          ID_EDIT_FINDNEXT,       VIRTKEY
     "E",            ID_VIEW_FILTERFILES,    VIRTKEY, CONTROL
     VK_F3,          ID_EDIT_FINDPREV,       VIRTKEY, SHIFT
+    "F",            ID_EDIT_FINDINFILES,    VIRTKEY, SHIFT, CONTROL
+    VK_F4,          ID_EDIT_NEXTRESULT,     VIRTKEY
+    VK_F4,          ID_EDIT_PREVRESULT,     VIRTKEY, SHIFT
     VK_F5,          ID_FILE_RELOAD,         VIRTKEY 
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
     VK_INSERT,      ID_EDIT_COPY,           VIRTKEY, CONTROL
@@ -436,6 +460,9 @@ BEGIN
     ID_VIEW_FILTERFILES     "Show only the files whose paths have some text\nFilter Files (Ctrl+E)"
     ID_EDIT_FINDNEXT        "Find the next match\nFind Next (F3)"
     ID_EDIT_FINDPREV        "Find the previous match\nFind Previous (Shift+F3)"
+    ID_EDIT_FINDINFILES     "Find text in every file of the comparison\nFind in Files (Ctrl+Shift+F)"
+    ID_EDIT_NEXTRESULT      "Go to the next Find in Files result\nNext Result (F4)"
+    ID_EDIT_PREVRESULT      "Go to the previous Find in Files result\nPrevious Result (Shift+F4)"
     ID_EDIT_COPYALLDIFF     "Copy the unified diff of every changed file of the comparison\nCopy Unified Diff of All Files"
     ID_EDIT_MERGETOLEFT     "Copy the caret's change from the right side over the left\nCopy Change to Left (Alt+Left)"
     ID_EDIT_COPYDIFF        "Copy the differences as a unified diff\nCopy Unified Diff (Ctrl+Shift+C)"

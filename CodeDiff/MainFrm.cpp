@@ -17,6 +17,7 @@
 #include "Patch.h"
 #include "OptionsDlg.h"
 #include "PatchSource.h"
+#include "FindInFilesDlg.h"
 #include <ClipboardHelper.h>
 
 namespace {
@@ -45,7 +46,7 @@ namespace {
 	// the commands that need a comparison to act on
 	const UINT s_ViewCommands[] = {
 		ID_FILE_RELOAD, ID_FILE_SAVEPATCH, ID_EDIT_COPY, ID_EDIT_COPYDIFF, ID_VIEW_EXPANDALL,
-		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_EDIT_FIND, ID_EDIT_FINDNEXT, ID_EDIT_FINDPREV, ID_VIEW_FILTERFILES, ID_FILE_SAVE, ID_EDIT_UNDO, ID_EDIT_MERGETORIGHT, ID_EDIT_MERGETOLEFT, ID_FILE_SAVEALLPATCH, ID_EDIT_COPYALLDIFF, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
+		ID_VIEW_NEXTCHANGE, ID_VIEW_PREVCHANGE, ID_VIEW_NEXTFILE, ID_VIEW_PREVFILE, ID_VIEW_NEXTCOMMENT, ID_VIEW_PREVCOMMENT, ID_EDIT_ADDCOMMENT, ID_EDIT_SUBMITREVIEW, ID_EDIT_FIND, ID_EDIT_FINDNEXT, ID_EDIT_FINDPREV, ID_EDIT_FINDINFILES, ID_EDIT_NEXTRESULT, ID_EDIT_PREVRESULT, ID_VIEW_FILTERFILES, ID_FILE_SAVE, ID_EDIT_UNDO, ID_EDIT_MERGETORIGHT, ID_EDIT_MERGETOLEFT, ID_FILE_SAVEALLPATCH, ID_EDIT_COPYALLDIFF, ID_VIEW_SWAP, ID_WINDOW_CLOSE,
 		ID_WINDOW_CLOSE_ALL,
 	};
 
@@ -96,6 +97,9 @@ BOOL CMainFrame::OnIdle() {
 		UIEnable(ID_EDIT_UNDO, view->CanUndo());
 		UIEnable(ID_EDIT_MERGETORIGHT, view->CanMerge(true));
 		UIEnable(ID_EDIT_MERGETOLEFT, view->CanMerge(false));
+		UIEnable(ID_EDIT_FINDINFILES, view->CanFindInFiles());
+		UIEnable(ID_EDIT_NEXTRESULT, view->HasFindResults());
+		UIEnable(ID_EDIT_PREVRESULT, view->HasFindResults());
 	}
 	UpdateStatus();
 	UIUpdateToolBar();
@@ -226,8 +230,9 @@ void CMainFrame::ApplySettingsToViews() {
 
 void CMainFrame::UpdateViewChecks() {
 	auto& settings = AppSettings::Get();
-	UISetCheck(ID_VIEW_SIDEBYSIDE, !settings.Unified());
-	UISetCheck(ID_VIEW_UNIFIED, settings.Unified());
+	// one of a set: a radio bullet (the IDs of each set are consecutive)
+	static_assert(ID_VIEW_UNIFIED == ID_VIEW_SIDEBYSIDE + 1 && ID_CONTEXT_10 == ID_CONTEXT_3 + 1 && ID_CONTEXT_ALL == ID_CONTEXT_10 + 1);
+	UISetRadioMenuItem(settings.Unified() ? ID_VIEW_UNIFIED : ID_VIEW_SIDEBYSIDE, ID_VIEW_SIDEBYSIDE, ID_VIEW_UNIFIED);
 	UISetCheck(ID_VIEW_TOGGLELAYOUT, settings.Unified());
 	UISetCheck(ID_VIEW_IGNOREWHITESPACE, settings.IgnoreWhitespace());
 	UISetCheck(ID_VIEW_IGNORECASE, settings.IgnoreCase());
@@ -235,9 +240,7 @@ void CMainFrame::UpdateViewChecks() {
 	UISetCheck(ID_VIEW_SHOWIDENTICAL, settings.ShowIdentical());
 	UISetCheck(ID_VIEW_SYNTAX, settings.SyntaxHighlighting());
 	auto context = settings.ContextLines();
-	UISetCheck(ID_CONTEXT_3, context == 3);
-	UISetCheck(ID_CONTEXT_10, context == 10);
-	UISetCheck(ID_CONTEXT_ALL, context < 0);
+	UISetRadioMenuItem(context < 0 ? ID_CONTEXT_ALL : context == 10 ? ID_CONTEXT_10 : ID_CONTEXT_3, ID_CONTEXT_3, ID_CONTEXT_ALL);
 }
 
 void CMainFrame::UpdateStatus() {
@@ -733,6 +736,30 @@ void CMainFrame::DoFind(bool up) {
 		m_StatusBar.SetPaneText(ID_DEFAULT_PANE, std::format(L"Not found: {}", m_FindText).c_str());
 		m_StatusTexts[0].clear();	// set again on the next idle
 	}
+}
+
+LRESULT CMainFrame::OnEditFindInFiles(WORD, WORD, HWND, BOOL&) {
+	auto view = GetActiveView();
+	if (!view || !view->CanFindInFiles())
+		return 0;
+	CFindInFilesDlg dlg;
+	dlg.Options = m_FindInFiles;
+	// the selection, if it's on one line, else the last text (Ctrl+F's, if Find in Files hasn't been used)
+	if (auto text = view->GetFindText(); !text.empty())
+		dlg.Options.Text = text;
+	else if (dlg.Options.Text.empty())
+		dlg.Options.Text = m_FindText;
+	if (dlg.DoModal(m_hWnd) != IDOK)
+		return 0;
+	m_FindInFiles = dlg.Options;
+	view->FindInFiles(m_FindInFiles);
+	return 0;
+}
+
+LRESULT CMainFrame::OnEditNextResult(WORD, WORD id, HWND, BOOL&) {
+	if (auto view = GetActiveView(); !view || !view->NextFindResult(id == ID_EDIT_NEXTRESULT))
+		::MessageBeep(MB_OK);
+	return 0;
 }
 
 LRESULT CMainFrame::OnFileSaveAllPatch(WORD, WORD, HWND, BOOL&) {

@@ -22,6 +22,7 @@ Built with C++20 and WTL. It uses the `DiffView`, `TreeListView` and `MarkdownVi
 - **Moving around**
   - next and previous change, file and comment
   - find in the diff (and in a pull request's overview), with every match shaded
+  - find in files: every line with a match in the comparison's files, listed under the diff
   - a filter box over the file tree
 - **Merging**
   - copy a change to the other side, undo it, then save the files
@@ -80,6 +81,10 @@ Public repositories need no sign-in, but GitHub limits anonymous requests to 60 
 
 To post comments, the token needs write access to pull requests.
 
+### Find in Files
+
+**Edit → Find in Files…** (Ctrl+Shift+F) looks in the files the tree shows, so the filter box narrows it. The lines with a match are listed under the diff as each file is read: Enter or a double click goes to one, F4 and Shift+F4 step through them, and Esc or the × closes the list. It can look on the new side, the old side, or both. With both, an old line is listed only where it changed, so an unchanged line shows once. For GitHub, each file's two sides are downloaded once per listing, so a second search doesn't use the rate limit again.
+
 ### Keyboard
 
 | Keys | Action |
@@ -93,6 +98,7 @@ To post comments, the token needs write access to pull requests.
 | Ctrl+F7 / Ctrl+Shift+F7 | Next / previous comment |
 | F6 | Switch between the panes |
 | Ctrl+F, F3, Shift+F3 | Find, find next, find previous |
+| Ctrl+Shift+F, F4, Shift+F4 | Find in files, next result, previous result |
 | Ctrl+E | Filter the file tree |
 | Ctrl+Shift+W | Ignore whitespace changes |
 | Alt+Right / Alt+Left | Copy the change to the right / left |

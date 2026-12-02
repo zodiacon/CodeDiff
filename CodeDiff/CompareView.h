@@ -5,6 +5,7 @@
 #include "SyntaxHighlighter.h"
 #include "ThreadWindow.h"
 #include "FilePane.h"
+#include "FindResultsPane.h"
 #include <TreeListView.h>
 #include <CustomSplitterWindow.h>
 #include <MarkdownView.h>
@@ -16,7 +17,8 @@
 // the active view, and the status bar shows what it says (GetStatusTexts).
 class CCompareView :
 	public CWindowImpl<CCompareView>,
-	public CThreadWindow::IOwner {
+	public CThreadWindow::IOwner,
+	public CFindResultsPane::IOwner {
 public:
 	DECLARE_WND_CLASS_EX(L"CodeDiff_CompareView", 0, -1)
 
@@ -59,6 +61,13 @@ public:
 	void Highlight(std::wstring const& text, UINT flags);
 	std::wstring GetFindText() const;	// the selection, if it's on one line: what to look for
 
+	// Find in Files: the files the tree shows, read on a worker (GitHub's texts kept for the next search), the lines
+	// with matches in the results pane under the diff as each file is done; a new search or a new listing stops it
+	bool CanFindInFiles() const;
+	void FindInFiles(FindOptions const& options);
+	bool HasFindResults() const;		// the pane is shown, with a result
+	bool NextFindResult(bool forward);	// the next (previous) row: shown and selected; going round
+
 	// the file tree's filter box (Ctrl+E); false for a single file (no tree)
 	bool FocusFilter();
 
@@ -93,6 +102,8 @@ public:
 		MESSAGE_HANDLER(WM_SHOWTHREAD, OnShowThread)
 		MESSAGE_HANDLER(WM_REVIEWDONE, OnReviewDone)
 		MESSAGE_HANDLER(WM_PATCHDONE, OnPatchDone)
+		MESSAGE_HANDLER(WM_FINDFILE, OnFindFile)
+		MESSAGE_HANDLER(WM_FINDDONE, OnFindDone)
 		MESSAGE_HANDLER(WTLHelper::ThemeChangedMessage, OnThemeChanged)
 		MESSAGE_HANDLER(WM_CONTEXTMENU, OnContextMenu)
 		MESSAGE_HANDLER(WM_DPICHANGED_AFTERPARENT, OnDpiChanged)
@@ -121,6 +132,10 @@ private:
 	static constexpr UINT WM_SHOWTHREAD = WM_APP + 5;	// wParam: the thread's key: scrolled into view
 	static constexpr UINT WM_REVIEWDONE = WM_APP + 6;	// lParam: ReviewResult*
 	static constexpr UINT WM_PATCHDONE = WM_APP + 7;	// lParam: PatchResult*
+	static constexpr UINT WM_FINDFILE = WM_APP + 8;	// lParam: FindFileResult* (a file looked in)
+	static constexpr UINT WM_FINDDONE = WM_APP + 9;	// wParam: the search (m_FindRequest)
+	// OnDestroy drops the results still queued: WM_ENUMDONE to the last of these
+	static constexpr UINT WM_LASTRESULT = WM_FINDDONE;
 
 	enum class Column { Name, Status, Changes, Comments, _Count };
 	// the tree item of the overview (a folder's LPARAM is -1 - index, a file's its index)
@@ -169,6 +184,18 @@ private:
 		std::wstring Patch;
 		std::wstring Error;
 	};
+	struct FindFileResult {
+		int Request;
+		int File;
+		bool Ok;	// read (a binary file is, and has no matches)
+		std::vector<FindMatch> Matches;
+	};
+	// Find in Files' texts of the sources that don't change (GitHub's, a commit's), by file: a second search
+	// doesn't read them again; a listing makes a new one
+	struct FindCache {
+		std::mutex Lock;
+		std::map<int, std::shared_ptr<std::array<DecodedText, 2> const>> Texts;
+	};
 	// OnLoadDone's for a patch file's file: its part shown with SetPatch
 	void ShowPatch(LoadResult& result, std::wstring const (&titles)[2]);
 
@@ -208,6 +235,18 @@ private:
 	LRESULT OnShowThread(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnReviewDone(UINT, WPARAM, LPARAM, BOOL&);
 	LRESULT OnPatchDone(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnFindFile(UINT, WPARAM, LPARAM, BOOL&);
+	LRESULT OnFindDone(UINT, WPARAM, LPARAM, BOOL&);
+
+	// Find in Files
+	void ShowFindResults(bool show);	// the pane under the diff, or the diff alone
+	void StopFind();					// the search running is moot; its results stay
+	void UpdateFindStatus();			// the pane's line: how far, or the summary
+	void GoToFindResult(size_t index, bool focusDiff);
+	void ApplyGoTo();					// m_GoTo, once its file's texts are shown
+	// CFindResultsPane::IOwner
+	void OnFindResultActivate(size_t index, bool focusDiff) override;
+	void OnFindResultsClose() override;
 
 	// CThreadWindow::IOwner
 	void OnThreadDraft(UINT key, std::wstring const& text) override;
@@ -218,6 +257,7 @@ private:
 	void OnThreadEditPending(UINT key) override;
 	void OnThreadRemovePending(UINT key) override;
 	void UpdateThreadWindows();			// all of them: whether a review is being written changed
+	void DestroyThreadWindows();		// new files listed: the old comments' annotations and windows go
 	LRESULT OnLinkClick(int, LPNMHDR, BOOL&);
 	LRESULT OnCustomDraw(int, LPNMHDR, BOOL&);
 	LRESULT OnTreeGetDispInfo(int, LPNMHDR, BOOL&);
@@ -261,6 +301,10 @@ private:
 	static int CALLBACK CompareTreeItems(HTLITEM a, HTLITEM b, LPARAM view);
 
 	CCustomSplitterWindow m_Splitter;
+	CCustomHorSplitterWindow m_RightSplitter;	// m_Splitter's right pane: the diff (or the overview), the results under it
+	CFindResultsPane m_Results{ this };
+	bool m_ResultsShown{ false };
+	bool m_ResultsSplitSet{ false };	// the results' height, once the pane is first shown
 	CFilePane m_FilePane;				// the filter box over the tree
 	CFont m_DiffFont;					// the diff's (the settings' font), made for m_DiffFontKey
 	std::wstring m_DiffFontKey;			// the font's name, size, weight, italic and DPI
@@ -315,6 +359,20 @@ private:
 	std::shared_ptr<std::atomic<int>> m_PatchProgress;
 	std::unique_ptr<BackgroundWorker> m_PostWorker;	// posting comments: not canceled by showing another file
 	HICON m_CommentIcon{ nullptr };
+
+	// Find in Files: on its own worker (showing a file doesn't stop it); the search's request, what it asked, how far
+	// it went; the result to show once its file is (m_GoTo.File -1: none)
+	std::unique_ptr<BackgroundWorker> m_FindWorker;
+	int m_FindRequest{ 0 };
+	bool m_Finding{ false };
+	FindOptions m_FindOptions;
+	int m_FindTotal{ 0 }, m_FindDone{ 0 }, m_FindUnread{ 0 }, m_FindFiles{ 0 };
+	size_t m_FindMatches{ 0 };
+	std::shared_ptr<FindCache> m_FindCache{ std::make_shared<FindCache>() };
+	struct {
+		int File{ -1 };
+		FindMatch Match;
+	} m_GoTo;
 
 	std::unique_ptr<BackgroundWorker> m_Worker;
 	int m_Request{ 0 };					// the latest request: older results are dropped

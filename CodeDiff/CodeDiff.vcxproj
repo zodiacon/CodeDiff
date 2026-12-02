@@ -127,6 +127,9 @@
     <ClCompile Include="Patch.cpp" />
     <ClCompile Include="OptionsDlg.cpp" />
     <ClCompile Include="Recent.cpp" />
+    <ClCompile Include="FindInFiles.cpp" />
+    <ClCompile Include="FindInFilesDlg.cpp" />
+    <ClCompile Include="FindResultsPane.cpp" />
     <ClCompile Include="FileAssociation.cpp" />
     <ClCompile Include="PatchReader.cpp" />
     <ClCompile Include="PatchSource.cpp" />
@@ -150,6 +153,9 @@
     <ClInclude Include="FilePane.h" />
     <ClInclude Include="OptionsDlg.h" />
     <ClInclude Include="Recent.h" />
+    <ClInclude Include="FindInFiles.h" />
+    <ClInclude Include="FindInFilesDlg.h" />
+    <ClInclude Include="FindResultsPane.h" />
     <ClInclude Include="FileAssociation.h" />
     <ClInclude Include="PatchReader.h" />
     <ClInclude Include="PatchSource.h" />

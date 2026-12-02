@@ -19,6 +19,7 @@
 #include "PatchReader.h"
 #include "PatchSource.h"
 #include "FileAssociation.h"
+#include "FindInFiles.h"
 #include <cstdio>
 
 CAppModule _Module;
@@ -594,6 +595,110 @@ TEST(GitHub_SsoUrl) {
 	CHECK_STR(FindSsoUrl(L"The review wasn't submitted.\n\nThe organization uses SAML...\n\nAuthorize it here:\nhttps://github.com/orgs/acme/sso?a=1\n\nThen try again (F5)."),
 		L"https://github.com/orgs/acme/sso?a=1");
 	CHECK_STR(FindSsoUrl(L"GitHub refused the request: Forbidden"), L"");
+}
+
+// ---- Find in Files ----------------------------------------------------------------------------------
+
+TEST(FindInFiles_Line) {
+	FindOptions o{ L"Foo" };
+	CHECK(FindInFiles::FindInLine(L"a foo b", o) == 2);		// the case ignored
+	o.MatchCase = true;
+	CHECK(FindInFiles::FindInLine(L"a foo b", o) == -1);
+	CHECK(FindInFiles::FindInLine(L"a Foo b", o) == 2);
+	CHECK(FindInFiles::FindInLine(L"Foo Foo", o, 1) == 4);	// from a column
+	o = { L"count", false, true };
+	CHECK(FindInFiles::FindInLine(L"counter = count;", o) == 10);	// a whole word: not in "counter"
+	CHECK(FindInFiles::FindInLine(L"my_count", o) == -1);			// '_' is a word's
+	CHECK(FindInFiles::FindInLine(L"(count)", o) == 1);
+	o.Text = L".x";	// starts with a non-word character: only its word end counts
+	CHECK(FindInFiles::FindInLine(L"a.x", o) == 1);
+	CHECK(FindInFiles::FindInLine(L"a.xy", o) == -1);
+	o = { L"" };
+	CHECK(FindInFiles::FindInLine(L"anything", o) == -1);
+	o = { L"\x00C9t\x00C9" };	// "ÉtÉ" matches "été" ignoring case
+	CHECK(FindInFiles::FindInLine(L"l'\x00E9t\x00E9", o) == 2);
+}
+
+TEST(FindInFiles_Text) {
+	std::vector<FindMatch> m;
+	FindInFiles::FindInText(L"one\r\ntwo two\nthree\rtwo", true, { L"two" }, m);
+	CHECK(m.size() == 2);
+	if (m.size() == 2) {
+		CHECK(m[0].Line == 2 && m[0].Column == 0 && m[0].Length == 3 && m[0].Count == 2 && m[0].Right);
+		CHECK_STR(m[0].Text, L"two two");
+		CHECK(m[1].Line == 4 && m[1].Count == 1);
+	}
+}
+
+TEST(FindInFiles_File) {
+	// line 1 unchanged, "old x" removed, "new x" added; the unchanged line moved down one on the right
+	std::wstring left = L"x = 1\nold x\nend", right = L"top\nx = 1\nnew x\nend";
+	FindOptions o{ L"x" };
+	auto both = FindInFiles::FindInFile(left, right, true, true, o);
+	// the right's two lines, then the left's removed one; the unchanged "x = 1" once
+	CHECK(both.size() == 3);
+	if (both.size() == 3) {
+		CHECK(both[0].Right && both[0].Line == 2);
+		CHECK(both[1].Right && both[1].Line == 3);
+		CHECK(!both[2].Right && both[2].Line == 2);
+		CHECK_STR(both[2].Text, L"old x");
+	}
+	o.Sides = FindSides::New;
+	CHECK(FindInFiles::FindInFile(left, right, true, true, o).size() == 2);
+	o.Sides = FindSides::Old;
+	auto old = FindInFiles::FindInFile(left, right, true, true, o);
+	CHECK(old.size() == 2 && !old[0].Right && old[0].Line == 1);
+	// a deleted file has only its old side: looked at even when only the new side is asked for
+	o.Sides = FindSides::New;
+	auto deleted = FindInFiles::FindInFile(left, L"", true, false, o);
+	CHECK(deleted.size() == 2 && !deleted[0].Right);
+	// two identical lines on the left, one on the right: one of the left's is left over
+	o.Sides = FindSides::Both;
+	auto dup = FindInFiles::FindInFile(L"x\nx", L"x", true, true, o);
+	CHECK(dup.size() == 2 && dup[0].Right && !dup[1].Right);
+}
+
+TEST(FindInFiles_Patch) {
+	std::wstring patch =
+		L"diff --git a/f.c b/f.c\n"
+		L"--- a/f.c\n+++ b/f.c\n"
+		L"@@ -10,3 +10,3 @@ int main()\n"
+		L" keep x\n"
+		L"-old x\n"
+		L"+new x\n"
+		L"\n"	// a trimmed empty context line
+		L"@@ -40 +40,2 @@\n"
+		L" x at 40\n"
+		L"+x added\n"
+		L"\\ No newline at end of file\n";
+	FindOptions o{ L"x" };
+	auto both = FindInFiles::FindInPatch(patch, o);
+	// right: 10 (context), 11, 40 (context), 41; left: 11
+	CHECK(both.size() == 5);
+	if (both.size() == 5) {
+		CHECK(both[0].Right && both[0].Line == 10);
+		CHECK(both[1].Right && both[1].Line == 11);
+		CHECK_STR(both[1].Text, L"new x");
+		CHECK(both[2].Right && both[2].Line == 40);
+		CHECK(both[3].Right && both[3].Line == 41);
+		CHECK(!both[4].Right && both[4].Line == 11);
+	}
+	o.Sides = FindSides::Old;
+	auto old = FindInFiles::FindInPatch(patch, o);
+	// the context lines as the old side's: 10, 11, 40
+	CHECK(old.size() == 3 && !old[0].Right && old[0].Line == 10 && old[2].Line == 40);
+	// a deleted file's patch: only old lines, looked at even for the new side
+	o.Sides = FindSides::New;
+	auto deleted = FindInFiles::FindInPatch(L"@@ -1,2 +0,0 @@\n-x one\n-two\n", o);
+	CHECK(deleted.size() == 1 && !deleted[0].Right && deleted[0].Line == 1);
+	// not a hunk: nothing
+	CHECK(FindInFiles::FindInPatch(L"Binary files a/x and b/x differ\n", o).empty());
+}
+
+TEST(FindInFiles_Summary) {
+	CHECK_STR(FindInFiles::Summary(0, 0), L"No matches");
+	CHECK_STR(FindInFiles::Summary(1, 1), L"1 match in 1 file");
+	CHECK_STR(FindInFiles::Summary(12, 3), L"12 matches in 3 files");
 }
 
 // ---- Patches ----------------------------------------------------------------------------------------
