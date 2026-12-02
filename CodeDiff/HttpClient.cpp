@@ -126,6 +126,7 @@ bool HttpClient::Send(PCWSTR method, std::wstring const& url, std::vector<std::w
 	response.RateRemaining = QueryHeader(request.Get(), L"X-RateLimit-Remaining");
 	response.RateReset = QueryHeader(request.Get(), L"X-RateLimit-Reset");
 	response.ContentType = QueryHeader(request.Get(), L"Content-Type");
+	response.GitHubSso = QueryHeader(request.Get(), L"X-GitHub-SSO");
 
 	char buffer[1 << 16];
 	for (;;) {

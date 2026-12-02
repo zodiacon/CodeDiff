@@ -4,6 +4,7 @@
 #include "AppSettings.h"
 #include "SubmitReviewDlg.h"
 #include "Patch.h"
+#include "GitHubClient.h"
 #include <ClipboardHelper.h>
 #include <map>
 #include <shellapi.h>
@@ -774,7 +775,7 @@ LRESULT CCompareView::OnEnumDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 		// what was shown stays; nothing yet: the diff says what's wrong
 		if (m_Files.empty())
 			ClearDiff(L"Couldn't list the files: Reload (F5) to try again");
-		AtlMessageBox(GetTopLevelParent(), result->Error.c_str(), IDS_TITLE, MB_ICONERROR);
+		ShowGitHubError(GetTopLevelParent(), result->Error);
 		return 0;
 	}
 
@@ -865,7 +866,7 @@ LRESULT CCompareView::OnLoadDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	if (!result->Ok) {
 		m_Error = result->Error;
 		ClearDiff(titles[0], titles[1]);
-		AtlMessageBox(GetTopLevelParent(), result->Error.c_str(), IDS_TITLE, MB_ICONERROR);
+		ShowGitHubError(GetTopLevelParent(), result->Error);
 		return 0;
 	}
 	if (result->IsPatch) {
@@ -1352,7 +1353,7 @@ LRESULT CCompareView::OnPostDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	if (!result->Ok) {
 		if (result->File == m_Current)
 			UpdateThread(*thread);
-		AtlMessageBox(GetTopLevelParent(), (L"The comment wasn't posted.\n\n" + result->Error).c_str(), IDS_TITLE, MB_ICONERROR);
+		ShowGitHubError(GetTopLevelParent(), L"The comment wasn't posted.\n\n" + result->Error);
 		return 0;
 	}
 	bool isNew = thread->Comments.empty();
@@ -1493,7 +1494,7 @@ LRESULT CCompareView::OnReviewDone(UINT, WPARAM, LPARAM lParam, BOOL&) {
 	std::unique_ptr<ReviewResult> result(reinterpret_cast<ReviewResult*>(lParam));
 	m_Submitting = false;
 	if (!result->Ok) {
-		AtlMessageBox(GetTopLevelParent(), (L"The review wasn't submitted.\n\n" + result->Error).c_str(), IDS_TITLE, MB_ICONERROR);
+		ShowGitHubError(GetTopLevelParent(), L"The review wasn't submitted.\n\n" + result->Error);
 		return 0;
 	}
 	if (result->Generation != m_Generation)

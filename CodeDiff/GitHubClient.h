@@ -39,13 +39,23 @@ private:
 	bool Request(std::wstring const& url, PCWSTR accept, HttpResponse& response, std::stop_token const& stop, std::wstring& error,
 		PCWSTR method = L"GET", std::string_view body = {}) const;
 	std::wstring Explain(HttpResponse const& response) const;
-	std::wstring const& GetToken() const;
+	GitHubToken GetToken() const;
+	void ForgetToken() const;
 
 	HttpClient m_Http;
 	std::wstring m_Host, m_ApiUrl;
-	mutable std::once_flag m_TokenOnce;
+	// looked up on first use, and again after GitHub refused it (401, or SSO not authorized): a token
+	// renewed meanwhile (gh auth refresh, Options > GitHub) is picked up on F5
+	mutable std::mutex m_TokenLock;
+	mutable bool m_HaveToken{ false };
 	mutable GitHubToken m_Token;
 };
 
 // the next page's URL from a Link header (rel="next"), empty if none
 std::wstring GetNextLink(std::wstring const& link);
+// the authorization URL in an X-GitHub-SSO header ("required; url=https://..."), empty if none
+std::wstring GetSsoUrl(std::wstring const& header);
+// the SSO authorization URL an error message from GitHubClient carries, empty if none
+std::wstring FindSsoUrl(std::wstring const& error);
+// an error from GitHub in a message box; one that needs SSO authorization offers to open its page in the browser
+void ShowGitHubError(HWND hWnd, std::wstring const& error);

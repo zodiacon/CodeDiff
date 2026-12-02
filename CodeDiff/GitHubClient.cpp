@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "GitHubClient.h"
 #include "StringHelpers.h"
+#include "resource.h"
 
 namespace {
 	std::mutex s_RateLock;
@@ -39,6 +40,40 @@ std::wstring GetNextLink(std::wstring const& link) {
 	return {};
 }
 
+namespace {
+	PCWSTR const SsoPrefix = L"Authorize it here:\n";
+}
+
+std::wstring GetSsoUrl(std::wstring const& header) {
+	auto pos = header.find(L"url=");
+	if (pos == std::wstring::npos)
+		return {};
+	auto url = header.substr(pos + 4);
+	if (auto end = url.find_first_of(L"; \t\r\n"); end != std::wstring::npos)
+		url.resize(end);
+	return url.starts_with(L"https://") ? url : std::wstring();
+}
+
+std::wstring FindSsoUrl(std::wstring const& error) {
+	auto pos = error.find(SsoPrefix);
+	if (pos == std::wstring::npos)
+		return {};
+	auto url = error.substr(pos + wcslen(SsoPrefix));
+	if (auto end = url.find_first_of(L" \t\r\n"); end != std::wstring::npos)
+		url.resize(end);
+	return url.starts_with(L"https://") ? url : std::wstring();
+}
+
+void ShowGitHubError(HWND hWnd, std::wstring const& error) {
+	auto url = FindSsoUrl(error);
+	if (url.empty()) {
+		AtlMessageBox(hWnd, error.c_str(), IDS_TITLE, MB_ICONERROR);
+		return;
+	}
+	if (AtlMessageBox(hWnd, (error + L"\n\nOpen the page in the browser?").c_str(), IDS_TITLE, MB_ICONWARNING | MB_YESNO) == IDYES)
+		::ShellExecuteW(hWnd, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 GitHubClient::RateLimit GitHubClient::GetRateLimit() {
 	std::lock_guard lock(s_RateLock);
 	return s_Rate;
@@ -47,9 +82,18 @@ GitHubClient::RateLimit GitHubClient::GetRateLimit() {
 GitHubClient::GitHubClient(std::wstring host, std::wstring apiUrl) : m_Host(std::move(host)), m_ApiUrl(std::move(apiUrl)) {
 }
 
-std::wstring const& GitHubClient::GetToken() const {
-	std::call_once(m_TokenOnce, [this] { m_Token = TokenStore::Get(m_Host); });
-	return m_Token.Token;
+GitHubToken GitHubClient::GetToken() const {
+	std::lock_guard lock(m_TokenLock);
+	if (!m_HaveToken) {
+		m_Token = TokenStore::Get(m_Host);
+		m_HaveToken = true;
+	}
+	return m_Token;
+}
+
+void GitHubClient::ForgetToken() const {
+	std::lock_guard lock(m_TokenLock);
+	m_HaveToken = false;
 }
 
 bool GitHubClient::Request(std::wstring const& url, PCWSTR accept, HttpResponse& response, std::stop_token const& stop, std::wstring& error,
@@ -58,8 +102,8 @@ bool GitHubClient::Request(std::wstring const& url, PCWSTR accept, HttpResponse&
 		std::wstring(L"Accept: ") + accept,
 		L"X-GitHub-Api-Version: 2022-11-28",
 	};
-	if (auto& token = GetToken(); !token.empty())
-		headers.push_back(L"Authorization: Bearer " + token);
+	if (auto token = GetToken(); !token.Token.empty())
+		headers.push_back(L"Authorization: Bearer " + token.Token);
 	if (!body.empty())
 		headers.push_back(L"Content-Type: application/json; charset=utf-8");
 	if (!m_Http.Send(method, url, headers, body, response, stop, error))
@@ -91,11 +135,25 @@ std::wstring GitHubClient::Explain(HttpResponse const& response) const {
 	}
 	catch (...) {
 	}
-	bool token = !m_Token.Token.empty();
+	auto current = GetToken();
+	bool token = !current.Token.empty();
+	auto origin = TokenStore::OriginName(current.Origin);
+	// an organization with SAML single sign-on: the browser's session has signed in, the token isn't authorized for it
+	if (response.GitHubSso.starts_with(L"required")) {
+		ForgetToken();	// a renewed one is read on the next try
+		auto text = std::format(L"The organization uses SAML single sign-on, and the token (from {}) isn't authorized for it.", origin);
+		if (current.Origin == GitHubTokenOrigin::GitHubCli)
+			// the CLI's OAuth token: one issued while signed in to the organization's SSO is authorized for it
+			return text + L"\n\nSign in to the organization's SSO in the browser, then run:\n    gh auth refresh -h " + m_Host
+				+ L"\nand try again (F5). Or save a token authorized for the organization in Options > GitHub.";
+		if (auto url = GetSsoUrl(response.GitHubSso); !url.empty())
+			return text + L"\n\n" + SsoPrefix + url + L"\n\nThen try again (F5).";
+		return text + L"\n\nAuthorize it on GitHub: Settings > Developer settings > Personal access tokens > Configure SSO.";
+	}
 	switch (response.Status) {
 		case 401:
-			return std::format(L"GitHub didn't accept the token (from {}): {}\n\nSet another in Options > GitHub.",
-				TokenStore::OriginName(m_Token.Origin), message);
+			ForgetToken();
+			return std::format(L"GitHub didn't accept the token (from {}): {}\n\nSet another in Options > GitHub.", origin, message);
 		case 403:
 		case 429:
 			if (response.RateRemaining == L"0") {

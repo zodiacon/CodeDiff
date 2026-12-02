@@ -583,6 +583,19 @@ TEST(GitHub_NextLink) {
 	CHECK_STR(GetNextLink(L""), L"");
 }
 
+TEST(GitHub_SsoUrl) {
+	CHECK_STR(GetSsoUrl(L"required; url=https://github.com/orgs/acme/sso?authorization_request=ABC123"),
+		L"https://github.com/orgs/acme/sso?authorization_request=ABC123");
+	CHECK_STR(GetSsoUrl(L"required; url=https://github.com/orgs/acme/sso?x=1; more"), L"https://github.com/orgs/acme/sso?x=1");
+	CHECK_STR(GetSsoUrl(L"partial-results; organizations=21955855"), L"");
+	CHECK_STR(GetSsoUrl(L"required; url=javascript:alert(1)"), L"");
+	CHECK_STR(GetSsoUrl(L""), L"");
+	// the message Explain writes, and one a caller prefixed
+	CHECK_STR(FindSsoUrl(L"The review wasn't submitted.\n\nThe organization uses SAML...\n\nAuthorize it here:\nhttps://github.com/orgs/acme/sso?a=1\n\nThen try again (F5)."),
+		L"https://github.com/orgs/acme/sso?a=1");
+	CHECK_STR(FindSsoUrl(L"GitHub refused the request: Forbidden"), L"");
+}
+
 // ---- Patches ----------------------------------------------------------------------------------------
 
 TEST(Patch_Entries) {

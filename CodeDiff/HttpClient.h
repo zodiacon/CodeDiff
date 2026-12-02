@@ -7,6 +7,8 @@ struct HttpResponse {
 	std::string Body;
 	// the headers the GitHub client reads; empty if absent
 	std::wstring Link, RateLimit, RateRemaining, RateReset, ContentType;
+	// X-GitHub-SSO: "required; url=..." when the token isn't authorized for an organization's SAML SSO
+	std::wstring GitHubSso;
 };
 
 // GET requests over WinHTTP, synchronous (on a worker thread). One session, shared by the threads; a request in
