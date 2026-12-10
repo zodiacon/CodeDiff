@@ -68,6 +68,12 @@
 #define IDC_SIDES_BOTH                  1034
 #define IDC_SIDES_NEW                   1035
 #define IDC_SIDES_OLD                   1036
+#define IDC_APPNAME                     1037
+#define IDC_VERSION                     1038
+#define IDC_DESCRIPTION                 1039
+#define IDC_COPYRIGHT                   1040
+#define IDC_LINK                        1041
+#define IDC_APPICON                     1042
 #define ID_WINDOW_CLOSE                 32772
 #define ID_WINDOW_CLOSE_ALL             32773
 #define ID_FILE_COMPARE                 32800
@@ -128,7 +134,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        219
 #define _APS_NEXT_COMMAND_VALUE         32854
-#define _APS_NEXT_CONTROL_VALUE         1037
+#define _APS_NEXT_CONTROL_VALUE         1043
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

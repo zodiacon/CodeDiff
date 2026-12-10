@@ -191,14 +191,23 @@ IDI_UNIFIED             ICON                    "res\\unified.ico"
 IDI_WHITESPACE          ICON                    "res\\whitespace.ico"
 
 IDI_GITHUB              ICON                    "res\\github.ico"
+
 IDI_COMMENT             ICON                    "res\\comment.ico"
+
 IDI_FILE_TEXT           ICON                    "res\\file_text.ico"
+
 IDI_FILE_BINARY         ICON                    "res\\file_binary.ico"
+
 IDI_FILE_C              ICON                    "res\\file_c.ico"
+
 IDI_FILE_CPP            ICON                    "res\\file_cpp.ico"
+
 IDI_FILE_H              ICON                    "res\\file_h.ico"
+
 IDI_FILE_SCRIPT         ICON                    "res\\file_script.ico"
+
 IDI_FILE_XML            ICON                    "res\\file_xml.ico"
+
 IDI_OVERVIEW            ICON                    "res\\overview.ico"
 
 
@@ -207,14 +216,20 @@ IDI_OVERVIEW            ICON                    "res\\overview.ico"
 // Dialog
 //
 
-IDD_ABOUTBOX DIALOGEX 0, 0, 226, 89
+IDD_ABOUTBOX DIALOGEX 0, 0, 250, 116
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "About CodeDiff"
 FONT 9, "Segoe UI", 400, 0, 0x0
 BEGIN
-    DEFPUSHBUTTON   "OK",IDOK,88,68,50,14
-    CTEXT           "CodeDiff v1.0\n\n(c) Copyright 2026",IDC_STATIC,49,16,78,32
-    ICON            IDR_MAINFRAME,IDC_STATIC,1,3,18,17
+    ICON            IDR_MAINFRAME,IDC_APPICON,12,12,32,32,SS_CENTERIMAGE | SS_REALSIZEIMAGE
+    LTEXT           "CodeDiff",IDC_APPNAME,56,10,186,16,SS_NOPREFIX
+    LTEXT           "Version",IDC_VERSION,56,29,186,8,SS_NOPREFIX
+    LTEXT           "",IDC_DESCRIPTION,56,41,186,8,SS_NOPREFIX
+    LTEXT           "",IDC_COPYRIGHT,56,53,186,8,SS_NOPREFIX
+    CONTROL         "<a href=""https://github.com/zodiacon/CodeDiff"">github.com/zodiacon/CodeDiff</a>",IDC_LINK,
+                    "SysLink",WS_TABSTOP,56,67,186,10
+    CONTROL         "",IDC_STATIC,"Static",SS_ETCHEDHORZ,0,86,250,1
+    DEFPUSHBUTTON   "OK",IDOK,186,95,56,14
 END
 
 IDD_OPENGITHUB DIALOGEX 0, 0, 360, 92
@@ -258,12 +273,13 @@ BEGIN
     LTEXT           "",IDC_FONTNAME,60,22,110,8,SS_ENDELLIPSIS
     PUSHBUTTON      "&Font...",IDC_CHOOSEFONT,174,19,52,14
     PUSHBUTTON      "&Default",IDC_DEFAULTFONT,231,19,54,14
-    LTEXT           "",IDC_FONTSAMPLE,60,38,225,22,SS_LEFTNOWORDWRAP | SS_SUNKEN
+    CONTROL         "",IDC_FONTSAMPLE,"Static",SS_LEFTNOWORDWRAP | SS_SUNKEN | WS_GROUP,60,38,225,22
     LTEXT           "&Tab size:",IDC_STATIC,15,70,40,8
     EDITTEXT        IDC_TABSIZE,60,68,30,14,ES_NUMBER
     CONTROL         "",IDC_TABSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,90,68,10,14
     GROUPBOX        "Patch files",IDC_STATIC,7,94,286,30
-    CONTROL         "List CodeDiff in Explorer's ""Open &with"" for .diff and .patch files",IDC_ASSOCIATE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,106,270,10
+    CONTROL         "List CodeDiff in Explorer's ""Open &with"" for .diff and .patch files",IDC_ASSOCIATE,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,106,270,10
     GROUPBOX        "Comparing folders",IDC_STATIC,7,128,286,56
     LTEXT           "&Leave out these folders and files (names separated by ;  * and ? are wildcards):",IDC_STATIC,15,141,270,8
     EDITTEXT        IDC_IGNORE,15,153,270,14,ES_AUTOHSCROLL
@@ -357,11 +373,11 @@ BEGIN
     "S",            ID_FILE_SAVEPATCH,      VIRTKEY, SHIFT, CONTROL
     "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL
     "F",            ID_EDIT_FIND,           VIRTKEY, CONTROL
-    VK_F3,          ID_EDIT_FINDNEXT,       VIRTKEY
+    VK_F3,          ID_EDIT_FINDNEXT,       VIRTKEY 
     "E",            ID_VIEW_FILTERFILES,    VIRTKEY, CONTROL
     VK_F3,          ID_EDIT_FINDPREV,       VIRTKEY, SHIFT
     "F",            ID_EDIT_FINDINFILES,    VIRTKEY, SHIFT, CONTROL
-    VK_F4,          ID_EDIT_NEXTRESULT,     VIRTKEY
+    VK_F4,          ID_EDIT_NEXTRESULT,     VIRTKEY 
     VK_F4,          ID_EDIT_PREVRESULT,     VIRTKEY, SHIFT
     VK_F5,          ID_FILE_RELOAD,         VIRTKEY 
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
@@ -387,8 +403,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,1
- PRODUCTVERSION 1,0,0,1
+ FILEVERSION 0,5,0,0
+ PRODUCTVERSION 0,5,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -401,16 +417,16 @@ VS_VERSION_INFO VERSIONINFO
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
-        BLOCK "040904B0"
+        BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "Scorpio Software"
-            VALUE "FileDescription", "CodeDiff"
-            VALUE "FileVersion", "1, 0, 0, 1"
+            VALUE "FileDescription", "File/Directories/PRs Diff Tool"
+            VALUE "FileVersion", "0.5.0.0"
             VALUE "InternalName", "CodeDiff"
-            VALUE "LegalCopyright", "Copyright 2026"
+            VALUE "LegalCopyright", "(C)2026 Pavel Yosifovich"
             VALUE "OriginalFilename", "CodeDiff.exe"
             VALUE "ProductName", "CodeDiff"
-            VALUE "ProductVersion", "1, 0, 0, 1"
+            VALUE "ProductVersion", "0.5.0.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -462,17 +478,6 @@ BEGIN
     ID_FILE_COMPARE         "Compare two files\nCompare Files (Ctrl+O)"
     ID_FILE_RELOAD          "Read the files again\nReload (F5)"
     ID_FILE_SAVEPATCH       "Save the differences as a unified diff\nSave Patch (Ctrl+Shift+S)"
-    ID_EDIT_MERGETORIGHT    "Copy the caret's change from the left side over the right\nCopy Change to Right (Alt+Right)"
-    ID_FILE_SAVEALLPATCH    "Save a patch of every changed file of the comparison\nSave Patch for All Files"
-    ID_EDIT_FIND            "Find text in the diff (or the overview)\nFind (Ctrl+F)"
-    ID_VIEW_FILTERFILES     "Show only the files whose paths have some text\nFilter Files (Ctrl+E)"
-    ID_EDIT_FINDNEXT        "Find the next match\nFind Next (F3)"
-    ID_EDIT_FINDPREV        "Find the previous match\nFind Previous (Shift+F3)"
-    ID_EDIT_FINDINFILES     "Find text in every file of the comparison\nFind in Files (Ctrl+Shift+F)"
-    ID_EDIT_NEXTRESULT      "Go to the next Find in Files result\nNext Result (F4)"
-    ID_EDIT_PREVRESULT      "Go to the previous Find in Files result\nPrevious Result (Shift+F4)"
-    ID_EDIT_COPYALLDIFF     "Copy the unified diff of every changed file of the comparison\nCopy Unified Diff of All Files"
-    ID_EDIT_MERGETOLEFT     "Copy the caret's change from the right side over the left\nCopy Change to Left (Alt+Left)"
     ID_EDIT_COPYDIFF        "Copy the differences as a unified diff\nCopy Unified Diff (Ctrl+Shift+C)"
     ID_VIEW_SIDEBYSIDE      "Show the files side by side\nSide by Side"
     ID_VIEW_UNIFIED         "Show the changes in one pane\nUnified"
@@ -499,15 +504,40 @@ BEGIN
     ID_VIEW_SHOWIDENTICAL   "List the files that are the same on both sides too\nShow Identical Files"
     ID_FILE_OPENGITHUB      "Open a GitHub pull request, commit or comparison\nOpen from GitHub (Ctrl+G)"
     ID_OPTIONS_GITHUB       "The GitHub API's URL and token\nGitHub Settings"
-    ID_OPTIONS_GENERAL      "The diff's font and tab size, and what folder comparisons leave out\nOptions"
-    ID_FILE_RECENT_CLEAR    "Forget the recent comparisons\nClear Recent Comparisons"
-    ID_FILE_GITCOMPARE      "Compare a git repository's working tree or commits\nCompare Git Changes (Ctrl+Shift+G)"
-    ID_FILE_OPENPATCH       "Show the changes in a .diff or .patch file\nOpen Patch (Ctrl+Shift+P)"
     ID_VIEW_SYNTAX          "Color keywords, strings and comments by the file's language\nSyntax Highlighting"
     ID_VIEW_NEXTCOMMENT     "Go to the next review comment of the file\nNext Comment (Ctrl+F7)"
+    ID_VIEW_PREVCOMMENT     "Go to the previous review comment of the file\nPrevious Comment (Ctrl+Shift+F7)"
+    ID_FILE_GITCOMPARE      "Compare a git repository's working tree or commits\nCompare Git Changes (Ctrl+Shift+G)"
     ID_EDIT_ADDCOMMENT      "Comment on the caret's line or the selected lines (a pull request's)\nAdd Comment (Ctrl+Shift+M)"
     ID_EDIT_SUBMITREVIEW    "Submit the review: its pending comments, a summary, and approve or request changes\nSubmit Review (Ctrl+Shift+R)"
-    ID_VIEW_PREVCOMMENT     "Go to the previous review comment of the file\nPrevious Comment (Ctrl+Shift+F7)"
+    ID_EDIT_MERGETORIGHT    "Copy the caret's change from the left side over the right\nCopy Change to Right (Alt+Right)"
+    ID_EDIT_MERGETOLEFT     "Copy the caret's change from the right side over the left\nCopy Change to Left (Alt+Left)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_FILE_SAVEALLPATCH    "Save a patch of every changed file of the comparison\nSave Patch for All Files"
+    ID_EDIT_COPYALLDIFF     "Copy the unified diff of every changed file of the comparison\nCopy Unified Diff of All Files"
+    ID_EDIT_FINDNEXT        "Find the next match\nFind Next (F3)"
+    ID_EDIT_FINDPREV        "Find the previous match\nFind Previous (Shift+F3)"
+    ID_VIEW_FILTERFILES     "Show only the files whose paths have some text\nFilter Files (Ctrl+E)"
+    ID_OPTIONS_GENERAL      "The diff's font and tab size, and what folder comparisons leave out\nOptions"
+    ID_FILE_RECENT_CLEAR    "Forget the recent comparisons\nClear Recent Comparisons"
+END
+
+STRINGTABLE
+BEGIN
+    ID_EDIT_COPY            "Copy the selection\nCopy (Ctrl+C)"
+    ID_EDIT_FIND            "Find text in the diff (or the overview)\nFind (Ctrl+F)"
+    ID_EDIT_UNDO            "Undo the last copied change\nUndo (Ctrl+Z)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_FILE_OPENPATCH       "Show the changes in a .diff or .patch file\nOpen Patch (Ctrl+Shift+P)"
+    ID_EDIT_FINDINFILES     "Find text in every file of the comparison\nFind in Files (Ctrl+Shift+F)"
+    ID_EDIT_NEXTRESULT      "Go to the next Find in Files result\nNext Result (F4)"
+    ID_EDIT_PREVRESULT      "Go to the previous Find in Files result\nPrevious Result (Shift+F4)"
 END
 
 STRINGTABLE
@@ -535,18 +565,12 @@ BEGIN
     ID_FILE_NEW             "Create a new document\nNew"
     ID_FILE_OPEN            "Open an existing document\nOpen"
     ID_FILE_SAVE            "Save the merged changes to the files\nSave (Ctrl+S)"
-    ID_EDIT_UNDO            "Undo the last copied change\nUndo (Ctrl+Z)"
 END
 
 STRINGTABLE
 BEGIN
     ID_APP_ABOUT            "Display program information, version number and copyright\nAbout"
     ID_APP_EXIT             "Quit the application\nExit"
-END
-
-STRINGTABLE
-BEGIN
-    ID_EDIT_COPY            "Copy the selection\nCopy (Ctrl+C)"
 END
 
 STRINGTABLE
