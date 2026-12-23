@@ -116,9 +116,14 @@ LRESULT CCompareView::OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 	m_Worker.reset();
 	m_PostWorker.reset();
 	m_FindWorker.reset();
+	// WM_QUIT comes whatever the filter (the frame posts it before its views are destroyed): it goes back to the app's
+	// loop, after this one (which would only get it again)
 	MSG msg;
+	std::optional<int> quit;
 	while (::PeekMessage(&msg, m_hWnd, WM_ENUMDONE, WM_LASTRESULT, PM_REMOVE)) {
-		if (msg.message == WM_ENUMDONE)
+		if (msg.message == WM_QUIT)
+			quit = (int)msg.wParam;
+		else if (msg.message == WM_ENUMDONE)
 			delete reinterpret_cast<EnumResult*>(msg.lParam);
 		else if (msg.message == WM_LOADDONE)
 			delete reinterpret_cast<LoadResult*>(msg.lParam);
@@ -131,6 +136,8 @@ LRESULT CCompareView::OnDestroy(UINT, WPARAM, LPARAM, BOOL& bHandled) {
 		else if (msg.message == WM_FINDFILE)
 			delete reinterpret_cast<FindFileResult*>(msg.lParam);
 	}
+	if (quit)
+		::PostQuitMessage(*quit);
 	bHandled = FALSE;
 	return 0;
 }
