@@ -1619,7 +1619,7 @@ void CCompareView::BuildTree() {
 				label += separator + childName;
 				folder = child.get();
 			}
-			auto item = m_Tree.InsertItem(parent, TLV_LAST, LPSTR_TEXTCALLBACK, -1, FolderData(m_Folders.size()));
+			auto item = m_Tree.InsertItem(parent, TLV_LAST, LPSTR_TEXTCALLBACK, FolderImage, FolderData(m_Folders.size()));
 			m_Folders.push_back(std::move(label));
 			self(self, *folder, item);
 		}
@@ -1644,13 +1644,23 @@ void CCompareView::UpdateTreeImages() {
 	static_assert(_countof(icons) == OverviewImage + 1);
 	int size = DpiHelper::SmallIconSize(m_hWnd);
 	CImageList images;
-	images.Create(size, size, ILC_COLOR32 | ILC_MASK, _countof(icons), 0);
+	images.Create(size, size, ILC_COLOR32 | ILC_MASK, _countof(icons) + 1, 0);
 	for (auto id : icons) {
 		HICON icon = nullptr;
 		::LoadIconWithScaleDown(_Module.GetResourceInstance(), MAKEINTRESOURCE(id), size, size, &icon);
 		images.AddIcon(icon);
 		if (icon)
 			::DestroyIcon(icon);
+	}
+	// the system's folder icon, extracted at the view's size (SHGSI_ICON's is for the system DPI). Last (FolderImage),
+	// so without it the others' indices still hold
+	SHSTOCKICONINFO info{ sizeof(info) };
+	if (SUCCEEDED(::SHGetStockIconInfo(SIID_FOLDER, SHGSI_ICONLOCATION, &info))) {
+		HICON icon = nullptr;
+		if (::SHDefExtractIconW(info.szPath, info.iIcon, 0, &icon, nullptr, size) == S_OK && icon) {
+			images.AddIcon(icon);
+			::DestroyIcon(icon);
+		}
 	}
 	// the tree's list owns its image list: the one it had goes
 	CImageList old = m_Tree.SetImageList(images.Detach());

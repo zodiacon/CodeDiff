@@ -141,8 +141,9 @@ private:
 	enum class Column { Name, Status, Changes, Comments, _Count };
 	// the tree item of the overview (a folder's LPARAM is -1 - index, a file's its index)
 	static constexpr LPARAM OverviewData = INTPTR_MIN;
-	// the tree's images: a FileIcon's, then the overview's
+	// the tree's images: a FileIcon's, then the overview's and the folders'
 	static constexpr int OverviewImage = (int)FileIcon::_Count;
+	static constexpr int FolderImage = OverviewImage + 1;
 
 	struct EnumResult {
 		int Request;
@@ -285,7 +286,7 @@ private:
 	void SelectFile(int index);			// in the tree, without loading
 	int GetCurrentRow() const;			// m_Current's place in m_Order, -1 if it isn't shown
 	void UpdateTreeColors();
-	void UpdateTreeImages();			// the file icons, at the view's DPI
+	void UpdateTreeImages();			// the file and folder icons, at the view's DPI
 	static int FileImage(FileEntry const& file);	// its icon's index in the tree's images (its FileIcon)
 	// a highlighter for the file (nullptr: none, or highlighting is off), with its sides' line states
 	std::unique_ptr<SyntaxHighlighter> MakeHighlighter(std::wstring const& path, std::wstring_view left, std::wstring_view right,
