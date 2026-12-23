@@ -255,6 +255,9 @@
     <Image Include="res\file_xml.ico">
       <Filter>Resource Files\Icons</Filter>
     </Image>
+    <Image Include="res\folders.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
     <Image Include="res\overview.ico">
       <Filter>Resource Files\Icons</Filter>
     </Image>

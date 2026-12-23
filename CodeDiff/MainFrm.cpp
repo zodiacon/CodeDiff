@@ -23,6 +23,7 @@
 namespace {
 	const ToolBarButtonInfo s_ToolBarButtons[] = {
 		{ ID_FILE_COMPARE, IDI_OPEN },
+		{ ID_FILE_COMPAREFOLDERS, IDI_FOLDERS },
 		{ ID_FILE_OPENGITHUB, IDI_GITHUB },
 		{ ID_FILE_RELOAD, IDI_REFRESH },
 		{ ID_FILE_SAVE, IDI_SAVE },
@@ -166,6 +167,7 @@ void CMainFrame::InitStatusBar() {
 void CMainFrame::InitMenu(HMENU hMenu) {
 	const MenuItemData commands[] = {
 		{ ID_FILE_COMPARE, IDI_OPEN },
+		{ ID_FILE_COMPAREFOLDERS, IDI_FOLDERS },
 		{ ID_FILE_OPENGITHUB, IDI_GITHUB },
 		{ ID_FILE_RELOAD, IDI_REFRESH },
 		{ ID_FILE_SAVE, IDI_SAVE },

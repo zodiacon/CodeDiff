@@ -210,6 +210,8 @@ IDI_FILE_XML            ICON                    "res\\file_xml.ico"
 
 IDI_OVERVIEW            ICON                    "res\\overview.ico"
 
+IDI_FOLDERS             ICON                    "res\\folders.ico"
+
 
 /////////////////////////////////////////////////////////////////////////////
 //
