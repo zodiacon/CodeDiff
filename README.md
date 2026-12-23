@@ -17,7 +17,7 @@ Built with C++20 and WTL. It uses the `DiffView`, `TreeListView` and `MarkdownVi
   - unchanged runs fold to 3 or 10 lines of context, or none fold
   - options to ignore whitespace and case
   - an overview strip of every change beside the scroll bar
-  - syntax highlighting for common languages
+  - syntax highlighting for common languages, and for the code blocks in Markdown files
   - dark mode and high contrast
 - **Moving around**
   - next and previous change, file and comment

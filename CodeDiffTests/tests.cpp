@@ -380,6 +380,76 @@ TEST(Syntax_Markup) {
 	CHECK(comment[1] != 0 && comment[2] == 0);
 }
 
+// the styles of each line of a text, from its start state
+static std::vector<std::wstring> AllStyles(SyntaxHighlighter& h, std::vector<std::wstring> const& lines) {
+	std::wstring text;
+	for (auto& line : lines)
+		text += line + L"\n";
+	auto states = h.ComputeStates(text);
+	std::vector<std::wstring> result;
+	for (size_t i = 0; i < lines.size() && i < states.size(); i++)
+		result.push_back(Styles(h, lines[i], states[i]));
+	result.resize(lines.size());
+	return result;
+}
+
+TEST(Syntax_Markdown) {
+	CHECK_STR(SyntaxHighlighter::GetName(SyntaxHighlighter::FindLanguage(L"docs/README.md")), L"Markdown");
+	auto h = For(L"a.md");
+	CHECK_STR(Styles(h, L"## Use int"), L"KKKKKKKKKK");
+	CHECK_STR(Styles(h, L"#define"), L".......");
+	CHECK_STR(Styles(h, L"return `int x` for"), L".......SSSSSSS....");
+	CHECK_STR(Styles(h, L"``a`b`` \\`c`"), L"SSSSSSS.....");
+	uint32_t next = 1;
+	CHECK_STR(Styles(h, L"```int``` x", 0, &next), L"SSSSSSSSS..");
+	CHECK(next == 0);
+
+	// C++ in a fence, its states carried from line to line, and text after it
+	auto s = AllStyles(h, { L"int x;", L"```cpp", L"#include <a>", L"int x; /* a", L"`` b */ return 1;", L"```", L"int x;" });
+	CHECK_STR(s[0], L"......");
+	CHECK_STR(s[1], L"PPPPPP");
+	CHECK_STR(s[2], L"PPPPPPPP.SSS");
+	CHECK_STR(s[3], L"TTT....CCCC");
+	CHECK_STR(s[4], L"CCCCCCC.KKKKKK.N.");
+	CHECK_STR(s[5], L"PPP");
+	CHECK_STR(s[6], L"......");
+
+	// the fence ends what the code left open
+	s = AllStyles(h, { L"```cpp", L"/* open", L"```", L"text", L"```c", L"int x;" });
+	CHECK_STR(s[3], L"....");
+	CHECK_STR(s[5], L"TTT...");
+}
+
+TEST(Syntax_MarkdownFences) {
+	auto h = For(L"a.md");
+	// how the language can be named
+	for (auto info : { L"c", L"C++", L" cpp", L"hpp", L"{.cpp .numberLines}", L"cpp{1,3}", L"cpp title=\"a\"", L"cpp:a.cpp", L"csharp", L"java" })
+		CHECK_STR(AllStyles(h, { std::wstring(L"```") + info, L"return" })[1], L"KKKKKK");
+	// none, unknown, and Markdown: plain, a heading's # too
+	for (auto info : { L"", L"text", L"whatever", L"md" })
+		CHECK_STR(AllStyles(h, { std::wstring(L"```") + info, L"# return" })[1], L"........");
+
+	// only a fence of the same character, as long, with nothing after it, closes
+	auto s = AllStyles(h, { L"~~~~cpp", L"~~~", L"````", L"~~~~ x", L"int", L"~~~~~", L"int" });
+	CHECK_STR(s[4], L"TTT");
+	CHECK_STR(s[5], L"PPPPP");
+	CHECK_STR(s[6], L"...");
+
+	// in a list, and in a block quote (which ends it)
+	s = AllStyles(h, { L"1. ```cpp", L"   int x;", L"   ```", L"   int x;" });
+	CHECK_STR(s[0], L"...PPPPPP");
+	CHECK_STR(s[1], L"...TTT...");
+	CHECK_STR(s[2], L"...PPP");
+	CHECK_STR(s[3], L".........");
+	s = AllStyles(h, { L"> ```cpp", L"> int x;", L"int x;" });
+	CHECK_STR(s[1], L"..TTT...");
+	CHECK_STR(s[2], L"......");
+
+	// XML's states too
+	s = AllStyles(h, { L"```xml", L"<a", L"b=\"c\"/>", L"```" });
+	CHECK_STR(s[2], L"A.SSSGG");
+}
+
 // ---- Files and sources ----------------------------------------------------------------------
 
 TEST(FileEntry_Swapped) {

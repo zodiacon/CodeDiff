@@ -19,10 +19,11 @@ struct BlockDef {
 };
 
 struct LanguageDef {
-	enum class Mode { Code, Markup };
+	enum class Mode { Code, Markup, Markdown };
 
 	PCWSTR Name{ L"" };
 	PCWSTR Extensions{ L"" };	// ";.cpp;.h;" and whole names: ";cmakelists.txt;"
+	PCWSTR Aliases{ L"" };		// other names in a Markdown code block, besides Name and the extensions: ";golang;"
 	Mode Kind{ Mode::Code };
 	std::vector<std::wstring_view> LineComments;
 	std::vector<BlockDef> BlockComments;
@@ -165,20 +166,24 @@ namespace {
 			DoubleQuoted, CharQuoted,
 		};
 		cs.Preprocessor = true;
+		cs.Aliases = L";csharp;";
 		list.push_back(std::move(cs));
 
 		auto java = CLike(L"Java", L";.java;.kt;.kts;.groovy;.gradle;.scala;", JavaKeywords, JavaTypes);
 		java.Strings.insert(java.Strings.begin(), { L"\"\"\"", L"\"\"\"", L'\\', true });
 		java.Annotations = true;
+		java.Aliases = L";kotlin;";
 		list.push_back(std::move(java));
 
 		auto js = CLike(L"JavaScript", L";.js;.mjs;.cjs;.jsx;.ts;.mts;.cts;.tsx;", JsKeywords, JsTypes);
 		js.Strings = { DoubleQuoted, SingleQuoted, { L"`", L"`", L'\\', true } };
 		js.DollarInIdentifiers = true;
 		js.Annotations = true;
+		js.Aliases = L";typescript;node;";
 		list.push_back(std::move(js));
 
 		auto go = CLike(L"Go", L";.go;", GoKeywords, GoTypes);
+		go.Aliases = L";golang;";
 		go.Strings = { DoubleQuoted, CharQuoted, { L"`", L"`", 0, true } };
 		list.push_back(std::move(go));
 
@@ -193,6 +198,7 @@ namespace {
 		LanguageDef python;
 		python.Name = L"Python";
 		python.Extensions = L";.py;.pyw;.pyi;";
+		python.Aliases = L";python3;";
 		python.LineComments = { L"#" };
 		python.Strings = { { L"\"\"\"", L"\"\"\"", L'\\', true }, { L"'''", L"'''", L'\\', true }, DoubleQuoted, SingleQuoted };
 		python.KeywordList = PythonKeywords;
@@ -203,6 +209,7 @@ namespace {
 		LanguageDef ps;
 		ps.Name = L"PowerShell";
 		ps.Extensions = L";.ps1;.psm1;.psd1;";
+		ps.Aliases = L";pwsh;";
 		ps.LineComments = { L"#" };
 		ps.BlockComments = { { L"<#", L"#>" } };
 		ps.Strings = { { L"@\"", L"\"@", 0, true }, { L"@'", L"'@", 0, true }, { L"\"", L"\"", L'`', true }, { L"'", L"'", 0, true, true } };
@@ -215,6 +222,7 @@ namespace {
 		LanguageDef shell;
 		shell.Name = L"Shell";
 		shell.Extensions = L";.sh;.bash;.zsh;.ksh;";
+		shell.Aliases = L";shellscript;";
 		shell.LineComments = { L"#" };
 		shell.Strings = { { L"\"", L"\"", L'\\', true }, { L"'", L"'", 0, true } };
 		shell.KeywordList = ShellKeywords;
@@ -224,6 +232,7 @@ namespace {
 		LanguageDef batch;
 		batch.Name = L"Batch";
 		batch.Extensions = L";.bat;.cmd;";
+		batch.Aliases = L";dosbatch;";
 		batch.Strings = { DoubleQuoted };
 		batch.Strings[0].Escape = 0;
 		batch.KeywordList = BatchKeywords;
@@ -265,6 +274,7 @@ namespace {
 		LanguageDef sql;
 		sql.Name = L"SQL";
 		sql.Extensions = L";.sql;";
+		sql.Aliases = L";tsql;";
 		sql.LineComments = { L"--" };
 		sql.BlockComments = { SlashStar };
 		sql.Strings = { { L"'", L"'", 0, true, true } };
@@ -280,6 +290,12 @@ namespace {
 		markup.Kind = LanguageDef::Mode::Markup;
 		list.push_back(std::move(markup));
 
+		LanguageDef markdown;
+		markdown.Name = L"Markdown";
+		markdown.Extensions = L";.md;.markdown;.mdown;.mkd;";
+		markdown.Kind = LanguageDef::Mode::Markdown;
+		list.push_back(std::move(markdown));
+
 		for (auto& language : list) {
 			language.Keywords = Words(language.KeywordList, language.CaseInsensitive);
 			language.Types = Words(language.TypeList, language.CaseInsensitive);
@@ -293,7 +309,8 @@ namespace {
 	}
 
 	//
-	// States: the kind in the low byte, an index in the next (which comment or string), a raw string's delimiter id above
+	// States: the kind in the low byte, an index in the next (which comment or string), a raw string's delimiter id above;
+	// in a Markdown code block, the fence's index is all above the kind
 	//
 
 	enum StateKind : uint32_t {
@@ -305,6 +322,7 @@ namespace {
 		InMarkupComment,
 		InCData,
 		InAttributeValue,	// markup: index 0 "..." 1 '...'
+		InFence,		// Markdown: in a fenced code block
 	};
 
 	uint32_t MakeState(StateKind kind, uint32_t index = 0, uint32_t extra = 0) {
@@ -378,6 +396,28 @@ namespace {
 			i++;
 		return i;
 	}
+
+	// how many of a character are at 'from'
+	size_t RunLength(std::wstring_view line, size_t from) {
+		auto end = line.find_first_not_of(line[from], from);
+		return (end == std::wstring_view::npos ? line.size() : end) - from;
+	}
+
+	// a list item's marker and the space after it (- * + 1. 1)) at 'from': its length; 0: none
+	size_t ListMarkerLength(std::wstring_view line, size_t from) {
+		auto i = from;
+		if (line[i] == L'-' || line[i] == L'*' || line[i] == L'+') {
+			i++;
+		}
+		else {
+			while (i < line.size() && i - from < 9 && line[i] >= L'0' && line[i] <= L'9')
+				i++;
+			if (i == from || i == line.size() || (line[i] != L'.' && line[i] != L')'))
+				return 0;
+			i++;
+		}
+		return i < line.size() && (line[i] == L' ' || line[i] == L'\t') ? i + 1 - from : 0;
+	}
 }
 
 //
@@ -395,6 +435,28 @@ LanguageDef const* SyntaxHighlighter::FindLanguage(std::wstring_view path) {
 		if (list.find(L";" + name + L";") != std::wstring_view::npos)
 			return &language;
 		if (!extension.empty() && list.find(L";" + extension + L";") != std::wstring_view::npos)
+			return &language;
+	}
+	return nullptr;
+}
+
+LanguageDef const* SyntaxHighlighter::FindFenceLanguage(std::wstring_view info) {
+	// cpp, C++, {.cpp .numberLines}, cpp{1,3}, rust,ignore, cpp:file.cpp
+	auto start = info.find_first_not_of(L" \t{.");
+	if (start == std::wstring_view::npos)
+		return nullptr;
+	info = info.substr(start);
+	std::wstring name(info.substr(0, info.find_first_of(L" \t{},:")));
+	std::transform(name.begin(), name.end(), name.begin(), towlower);
+	if (name.empty())
+		return nullptr;
+	for (auto& language : Languages()) {
+		// Markdown in Markdown is left plain
+		if (language.Kind == LanguageDef::Mode::Markdown)
+			continue;
+		if (::_wcsicmp(language.Name, name.c_str()) == 0
+			|| std::wstring_view(language.Extensions).find(L";." + name + L";") != std::wstring_view::npos
+			|| std::wstring_view(language.Aliases).find(L";" + name + L";") != std::wstring_view::npos)
 			return &language;
 	}
 	return nullptr;
@@ -460,7 +522,23 @@ std::vector<uint32_t> SyntaxHighlighter::ComputeStates(std::wstring_view text) {
 
 uint32_t SyntaxHighlighter::Tokenize(std::wstring_view line, uint32_t state, std::vector<DFVSTYLESPAN>& spans) {
 	spans.clear();
-	return m_Language->Kind == LanguageDef::Mode::Markup ? TokenizeMarkup(line, state, spans) : TokenizeCode(line, state, spans);
+	return TokenizeAs(*m_Language, line, state, spans);
+}
+
+uint32_t SyntaxHighlighter::TokenizeAs(LanguageDef const& language, std::wstring_view line, uint32_t state, std::vector<DFVSTYLESPAN>& spans) {
+	switch (language.Kind) {
+		case LanguageDef::Mode::Markup: return TokenizeMarkup(line, state, spans);
+		case LanguageDef::Mode::Markdown: return TokenizeMarkdown(line, state, spans);
+		default: return TokenizeCode(language, line, state, spans);
+	}
+}
+
+uint32_t SyntaxHighlighter::InternFence(Fence const& fence) {
+	auto it = std::find(m_Fences.begin(), m_Fences.end(), fence);
+	auto index = (uint32_t)(it - m_Fences.begin());
+	if (it == m_Fences.end())
+		m_Fences.push_back(fence);
+	return InFence | (index << 8);
 }
 
 uint16_t SyntaxHighlighter::InternDelimiter(std::wstring const& delimiter) {
@@ -473,8 +551,7 @@ uint16_t SyntaxHighlighter::InternDelimiter(std::wstring const& delimiter) {
 	return (uint16_t)(m_Delimiters.size() - 1);
 }
 
-uint32_t SyntaxHighlighter::TokenizeCode(std::wstring_view line, uint32_t state, std::vector<DFVSTYLESPAN>& spans) {
-	auto& lang = *m_Language;
+uint32_t SyntaxHighlighter::TokenizeCode(LanguageDef const& lang, std::wstring_view line, uint32_t state, std::vector<DFVSTYLESPAN>& spans) {
 	SpanWriter out{ spans };
 	size_t n = line.size(), i = 0;
 
@@ -848,4 +925,101 @@ uint32_t SyntaxHighlighter::TokenizeMarkup(std::wstring_view line, uint32_t stat
 		}
 	}
 	return MakeState(kind == InAttributeValue ? InTag : kind);
+}
+
+uint32_t SyntaxHighlighter::TokenizeMarkdown(std::wstring_view line, uint32_t state, std::vector<DFVSTYLESPAN>& spans) {
+	SpanWriter out{ spans };
+	size_t n = line.size();
+
+	if (KindOf(state) == InFence && (state >> 8) < m_Fences.size()) {
+		auto fence = m_Fences[state >> 8];	// a copy: the vector can grow
+		// past the block quote's markers; without them the quote has ended, and the block with it
+		size_t start = 0, quotes = 0;
+		while (quotes < fence.Quotes) {
+			auto i = SkipSpaces(line, start);
+			if (i == n || line[i] != L'>')
+				break;
+			start = i + 1;
+			quotes++;
+		}
+		if (quotes == fence.Quotes) {
+			auto i = SkipSpaces(line, start);
+			if (i < n && line[i] == fence.Char && i - start <= fence.Indent + 3) {
+				auto length = RunLength(line, i);
+				if (length >= fence.Length && SkipSpaces(line, i + length) == n) {
+					out.Add(i, i + length, SyntaxStyle::Preprocessor);
+					return Normal;
+				}
+			}
+			if (!fence.Language)
+				return state;
+			fence.State = TokenizeAs(*fence.Language, line.substr(start), fence.State, spans);
+			for (auto& span : spans)
+				span.start += start;
+			return InternFence(fence);
+		}
+	}
+
+	// the block quotes and list items the line's text is in
+	size_t i = 0, block = 0, quotes = 0, quoteEnd = 0;
+	for (;;) {
+		i = SkipSpaces(line, block);
+		if (i == n)
+			return Normal;
+		if (line[i] == L'>') {
+			block = quoteEnd = i + 1;
+			quotes++;
+		}
+		else if (auto marker = ListMarkerLength(line, i)) {
+			block = i + marker;
+		}
+		else {
+			break;
+		}
+	}
+
+	// ```cpp or ~~~cpp, however indented (as it is in a nested list)
+	if (line[i] == L'`' || line[i] == L'~') {
+		auto length = RunLength(line, i);
+		auto info = line.substr(i + length);
+		// ```x``` is inline code
+		if (length >= 3 && (line[i] == L'~' || info.find(L'`') == std::wstring_view::npos)) {
+			out.Add(i, n, SyntaxStyle::Preprocessor);
+			return InternFence({ line[i], length, i - quoteEnd, quotes, FindFenceLanguage(info), Normal });
+		}
+	}
+
+	// # heading (indented more it's code)
+	if (line[i] == L'#' && i - block < 4) {
+		auto end = i + RunLength(line, i);
+		if (end - i <= 6 && (end == n || iswspace(line[end]))) {
+			out.Add(i, n, SyntaxStyle::Keyword);
+			return Normal;
+		}
+	}
+
+	// `inline code`: closed by as many backticks as opened it
+	while (i < n) {
+		if (line[i] == L'\\') {
+			i += 2;
+			continue;
+		}
+		if (line[i] != L'`') {
+			i++;
+			continue;
+		}
+		auto length = RunLength(line, i);
+		auto next = i + length;
+		for (auto j = line.find(L'`', next); j != std::wstring_view::npos; j = line.find(L'`', j)) {
+			auto close = RunLength(line, j);
+			j += close;
+			if (close == length) {
+				out.Add(i, j, SyntaxStyle::String);
+				next = j;
+				break;
+			}
+		}
+		i = next;
+	}
+	return Normal;
 }
